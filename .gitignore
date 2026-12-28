@@ -1,0 +1,64 @@
+# Dependencies, build output and test artifacts
+node_modules/
+dist/
+.vite/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+
+# Local environment and registry credentials. Commit only the root template.
+.env*
+!/.env.example
+*.local
+.envrc
+.npmrc
+.netrc
+_netrc
+
+# Firebase and Google Cloud local state. Keep .firebaserc and firebase.json.
+.firebase/
+.firebase-tools/
+firebase-tools.json
+firebase-export-*/
+firebase-debug.*
+firestore-debug.*
+ui-debug.*
+*firebase-adminsdk*.json
+*service-account*.json
+*service_account*.json
+*serviceAccount*.json
+*serviceaccount*.json
+application_default_credentials.json
+client_secret*.json
+*credentials*.json
+secrets/
+.secrets/
+secrets.json
+*.secret
+*.secrets.*
+.gcloud/
+.aws/
+
+# Private keys, signing material and exported sessions
+*.pem
+*.key
+*.p8
+*.p12
+*.pfx
+*.jks
+*.keystore
+id_rsa
+id_ed25519
+playwright/.auth/
+storageState*.json
+
+# Local logs, editor state and OS files
+*.log
+*.log.*
+logs/
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db

@@ -1,0 +1,106 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid}/settings/friendCode {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow create: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['code'])
+        && request.resource.data.code.matches('[A-Z2-9]{10}')
+        && getAfter(/databases/$(database)/documents/friendCodes/$(request.resource.data.code)).data.uid == uid;
+    }
+    match /friendCodes/{code} {
+      allow get: if request.auth != null;
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['uid','name'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.name is string && request.resource.data.name.size() <= 50
+        && !request.resource.data.name.matches('.*@.*')
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/settings/friendCode).data.code == code;
+    }
+    match /friendships/{pair} {
+      function validCard(d,i) {
+        let card = get(/databases/$(database)/documents/friendCodes/$(d.codes[i])).data;
+        return card.uid == d.members[i] && card.name == d.names[i];
+      }
+      function validRequest(d) {
+        return d.keys().hasOnly(['members','names','codes','accepted'])
+          && d.members is list && d.members.size() == 2
+          && d.codes is list && d.codes.size() == 2
+          && d.names is list && d.names.size() == 2
+          && d.members[0] == request.auth.uid && d.members[1] != request.auth.uid
+          && pair == (d.members[0] < d.members[1] ? d.members[0] + '~' + d.members[1] : d.members[1] + '~' + d.members[0])
+          && d.accepted == false && validCard(d,0) && validCard(d,1);
+      }
+      allow read, delete: if request.auth != null && request.auth.uid in resource.data.members;
+      allow create: if request.auth != null && validRequest(request.resource.data);
+      allow update: if request.auth != null && request.auth.uid == resource.data.members[1]
+        && resource.data.accepted == false && request.resource.data.accepted == true
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['accepted']);
+    }
+    match /leaderboards/{game}/entries/{uid} {
+      allow list: if game == 'paper-flight' && request.query.limit <= 10;
+      function validEntry() {
+        let flight = getAfter(/databases/$(database)/documents/users/$(uid)/games/$(game)).data;
+        let entry = request.resource.data;
+        return entry.keys().hasOnly(['best','name'])
+          && entry.name is string && entry.name.size() > 0 && entry.name.size() <= 50
+          && !entry.name.matches('.*@.*')
+          && get(/databases/$(database)/documents/users/$(uid)/settings/leaderboard).data.enabled == true
+          && entry.best == flight.best;
+      }
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if game == 'paper-flight'
+        && request.auth != null && request.auth.uid == uid && validEntry()
+        && (resource == null || request.resource.data.best > resource.data.best);
+    }
+    match /users/{uid}/settings/leaderboard {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['enabled'])
+        && request.resource.data.enabled is bool;
+    }
+    match /users/{uid}/wallet/gold {
+      function owner() {
+        return request.auth != null && request.auth.uid == uid;
+      }
+      function earned(previous) {
+        let flight = getAfter(/databases/$(database)/documents/users/$(uid)/games/paper-flight).data;
+        let wallet = request.resource.data;
+        let coins = wallet.balance - previous;
+        return wallet.keys().hasOnly(['balance']) && wallet.balance is int
+          && flight.lastPlayed == request.time && coins > 0
+          && coins <= flight.latest / 2 + 1;
+      }
+      allow get: if owner();
+      allow create: if owner() && earned(0);
+      allow update: if owner() && earned(resource.data.balance);
+    }
+    match /users/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow create: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['displayName', 'createdAt'])
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() > 0
+        && request.resource.data.displayName.size() <= 100
+        && request.resource.data.createdAt == request.time;
+    }
+    match /users/{uid}/games/{game} {
+      function owner() {
+        return request.auth != null && request.auth.uid == uid && game == 'paper-flight';
+      }
+      function valid() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['best', 'latest', 'plays', 'lastPlayed'])
+          && d.latest is number && d.latest >= 0 && d.latest < 1000000
+          && d.best is number && d.plays is int && d.lastPlayed == request.time;
+      }
+      allow get: if owner();
+      allow create: if owner() && valid() && request.resource.data.plays == 1
+        && request.resource.data.best == request.resource.data.latest;
+      allow update: if owner() && valid()
+        && request.resource.data.plays == resource.data.plays + 1
+        && request.resource.data.best == (resource.data.best > request.resource.data.latest
+          ? resource.data.best : request.resource.data.latest);
+    }
+  }
+}

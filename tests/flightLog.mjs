@@ -1,0 +1,12 @@
+import assert from "node:assert/strict";
+import { startLog, sample } from "../src/games/paper-flight/log.js";
+const plane = { y: 2.8, vx: 24, vy: 32 };
+const log = startLog(plane, 53, 100);
+assert.equal(log.speed, 40);
+sample(log, { y: 36, vx: 45, vy: 0 });
+sample(log, { y: 0, vx: 0, vy: 0 });
+assert.equal(log.height, 36);
+assert.equal(log.speed, 45);
+log.counts.rocket++;
+assert.equal(startLog(plane, 53, 100).counts.rocket, 0);
+console.log("Peak speed, height, and fresh run counters passed");

@@ -1,0 +1,34 @@
+import { createApp, h } from "vue";
+import { createRouter, createWebHashHistory, RouterView } from "vue-router";
+import Library from "./Library.vue";
+import { games } from "./games/index.js";
+const router = createRouter({
+  history: createWebHashHistory(),
+  routes: [
+    { path: "/", component: Library },
+    {
+      path: "/leaderboard/:gameId?",
+      component: () => import("./Leaderboard.vue"),
+      meta: { title: "Leaderboard" },
+    },
+    {
+      path: "/friends/:code?",
+      component: () => import("./Friends.vue"),
+      meta: { title: "Friends" },
+    },
+    ...games.map((game) => ({
+      path: "/games/" + game.id,
+      component: game.load,
+      meta: { title: game.title },
+    })),
+    { path: "/:pathMatch(.*)*", redirect: "/" },
+  ],
+});
+router.afterEach((to) => {
+  document.title = to.meta.title
+    ? to.meta.title + " | Dylan Games"
+    : "Dylan Games";
+});
+createApp({ render: () => h(RouterView) })
+  .use(router)
+  .mount("#app");
