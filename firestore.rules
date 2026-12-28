@@ -59,6 +59,29 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['enabled'])
         && request.resource.data.enabled is bool;
     }
+    function planePurchase(uid) {
+      let item = /databases/$(database)/documents/users/$(uid)/cosmetics/paper-flight;
+      let wallet = /databases/$(database)/documents/users/$(uid)/wallet/gold;
+      let after = getAfter(wallet).data;
+      let inventory = getAfter(item).data;
+      let owned = exists(item) ? get(item).data.owned : [];
+      let prices = {'sunset':5, 'storm':25, 'rainbow':50, 'galaxy':100};
+      return inventory.equipped in prices && !(inventory.equipped in owned)
+        && inventory.keys().hasOnly(['owned','equipped'])
+        && inventory.owned == owned.concat([inventory.equipped])
+        && after.keys().hasOnly(['balance']) && after.balance is int
+        && after.balance >= 0 && after.balance == get(wallet).data.balance - prices[inventory.equipped];
+    }
+    match /users/{uid}/cosmetics/paper-flight {
+      function owner() {
+        return request.auth != null && request.auth.uid == uid;
+      }
+      allow get: if owner();
+      allow create: if owner() && planePurchase(uid);
+      allow update: if owner()
+        && (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['equipped'])
+        && (request.resource.data.equipped == null || request.resource.data.equipped in resource.data.owned) || planePurchase(uid));
+    }
     match /users/{uid}/wallet/gold {
       function owner() {
         return request.auth != null && request.auth.uid == uid;
@@ -73,7 +96,8 @@ service cloud.firestore {
       }
       allow get: if owner();
       allow create: if owner() && earned(0);
-      allow update: if owner() && earned(resource.data.balance);
+      allow update: if owner() && (request.resource.data.balance < resource.data.balance
+        ? planePurchase(uid) : earned(resource.data.balance));
     }
     match /users/{uid} {
       allow get: if request.auth != null && request.auth.uid == uid;

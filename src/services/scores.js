@@ -1,3 +1,4 @@
+import { games } from "../games/index.js";
 import { computed, reactive, ref, shallowRef } from "vue";
 
 const config = {
@@ -17,6 +18,7 @@ export const configured = [
   config.appId,
 ].every(Boolean);
 export const user = shallowRef(null);
+export const inventory = reactive({});
 export const connections = ref([]);
 export const friendsError = ref(false);
 export const busy = ref(configured);
@@ -81,6 +83,7 @@ if (configured) {
       client.value = connect(config, (account) => {
         unsubscribe?.();
         for (const id of Object.keys(stats)) delete stats[id];
+        for (const id of Object.keys(inventory)) delete inventory[id];
         competing.value = false;
         changingChoice.value = false;
         rankingError.value = "";
@@ -105,6 +108,21 @@ if (configured) {
               if (user.value === account) friendsError.value = true;
             },
           );
+          const stopShop = games
+            .filter((g) => g.items?.length)
+            .map((game) =>
+              client.value.shop.watch(
+                account.uid,
+                game.id,
+                (data) => {
+                  if (user.value === account) inventory[game.id] = data;
+                },
+                () => {
+                  if (user.value === account)
+                    message.value = "Could not load your cosmetics.";
+                },
+              ),
+            );
           const stopGold = client.value.watchGold(
             account.uid,
             (balance) => {
@@ -145,6 +163,7 @@ if (configured) {
           );
           unsubscribe = () => {
             stopFriends();
+            stopShop.forEach((stop) => stop());
             stopGold();
             stopChoice();
             stopScores();

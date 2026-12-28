@@ -1,3 +1,5 @@
+import { shopApi, inventoryRef } from "../src/services/shop.js";
+import { sunset, planes } from "../src/games/paper-flight/plane.js";
 import { friendApi } from "../src/services/friends.js";
 import assert from "node:assert/strict";
 import { initializeApp } from "firebase/app";
@@ -165,6 +167,52 @@ try {
   );
   await denied(setDoc(walletRef(alice, "alice"), { balance: 100 }));
   await denied(getDocFromServer(walletRef(bob, "alice")));
+  const shop = shopApi(alice),
+    items = inventoryRef(alice, "alice", game);
+  await assert.rejects(shop.buy("alice", game, sunset), /Insufficient/);
+  await denied(setDoc(items, { owned: ["sunset"], equipped: "sunset" }));
+  await saveScore(alice, "alice", game, 40, 4);
+  await denied(shop.buy("alice", game, { ...sunset, price: 1 }));
+  await shop.buy("alice", game, sunset);
+  await shop.buy("alice", game, sunset);
+  assert.equal(
+    (await getDocFromServer(walletRef(alice, "alice"))).data().balance,
+    3,
+  );
+  assert.equal((await getDocFromServer(items)).data().equipped, "sunset");
+  await denied(shop.equip("alice", game, "unknown"));
+  await denied(shopApi(bob).equip("alice", game, null));
+  await denied(getDocFromServer(inventoryRef(bob, "alice", game)));
+  await shop.equip("alice", game, null);
+  await shop.equip("alice", game, "sunset");
+  await denied(setDoc(walletRef(alice, "alice"), { balance: 0 }));
+  await saveScore(alice, "alice", game, 10, 1);
+  assert.equal(
+    (await getDocFromServer(walletRef(alice, "alice"))).data().balance,
+    4,
+  );
+  await saveScore(alice, "alice", game, 400, 175);
+  await denied(
+    setDoc(items, { owned: ["sunset", "galaxy"], equipped: "galaxy" }),
+  );
+  for (const item of planes.slice(1)) {
+    await denied(shop.buy("alice", game, { ...item, price: 5 }));
+    await shop.buy("alice", game, item);
+    await shop.buy("alice", game, item);
+    assert.equal((await getDocFromServer(items)).data().equipped, item.id);
+  }
+  assert.deepEqual(
+    (await getDocFromServer(items)).data().owned,
+    planes.map((item) => item.id),
+  );
+  await shop.equip("alice", game, "rainbow");
+  await shop.equip("alice", game, "sunset");
+  await shop.equip("alice", game, null);
+  assert.equal(
+    (await getDocFromServer(walletRef(alice, "alice"))).data().balance,
+    4,
+  );
+  console.log("Shop ownership, price and wallet checks passed");
   console.log("Gold accumulation and wallet permissions passed");
   console.log(
     "Profile, concurrent scores, best, latest and access rules passed.",

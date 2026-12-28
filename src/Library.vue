@@ -8,10 +8,13 @@
         <circle cx="31" cy="16" r="2.6" />
       </g></svg
     >Dylan Games
-    <RouterLink class="rank-link" to="/leaderboard">Leaderboard</RouterLink>
-    <RouterLink class="rank-link" to="/friends"
-      >Friends <span v-if="incoming">{{ incoming }}</span></RouterLink
-    >
+    <nav class="library-nav" aria-label="Community and shop">
+      <RouterLink class="rank-link" to="/leaderboard">Leaderboard</RouterLink>
+      <RouterLink class="rank-link" to="/friends"
+        >Friends <span v-if="incoming">{{ incoming }}</span></RouterLink
+      >
+      <RouterLink class="rank-link" to="/shop">Shop</RouterLink>
+    </nav>
     <div class="account">
       <span v-if="user">{{ user.displayName || user.email }}</span>
       <button :disabled="busy || !configured" @click="toggleAccount">
@@ -110,12 +113,24 @@ body {
 .brand {
   flex-wrap: wrap;
 }
+.library-nav {
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 3vw, 32px);
+  margin-left: auto;
+  flex-wrap: wrap;
+}
+@media (max-width: 570px) {
+  .library-nav {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
 .rank-link {
   font-size: 15px;
   letter-spacing: normal;
   font-weight: 750;
   color: #205bbb;
-  margin-left: auto;
   text-decoration: none;
 }
 .rank-link:hover {

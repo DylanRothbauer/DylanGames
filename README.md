@@ -79,7 +79,7 @@ flowchart TD
 
 **Friends.** Opening an invite link fills the form. Sending a request and accepting it are separate actions. Flight Log compares the run with the highest published best among accepted friends or the global record. Friendships grant no access to private scores, wallets or profiles.
 
-**Trust boundary.** Scores and coin counts originate in the browser. The rules check ownership, score consistency and reward bounds. They cannot prove that a flight occurred. Before introducing purchases or competitive rewards, validate runs and awards on a trusted backend.
+**Trust boundary.** Scores and coin counts originate in the browser. The rules check ownership, score consistency and reward bounds. They cannot prove that a flight occurred. Gold is used only for in-game cosmetics. Validate awards on a trusted backend before introducing rewards with real-world value.
 
 ## Configure Firebase
 
@@ -140,6 +140,12 @@ Review changes to the active database rules before deploying them separately.
 ```sh
 npx firebase-tools deploy --only firestore:rules --project dylangames
 ```
+
+## Cosmetic shop
+
+[Open the shop](https://dylangames.web.app/#/shop). Each game with an `items` list in the game registry has a shop section. Guests can preview cosmetics. Purchases use signed-in gold only.
+
+Paper Flight offers Sunset (5 gold), Storm (25), Rainbow (50) and Galaxy (100). A Firestore transaction debits the wallet and grants ownership in `users/{uid}/cosmetics/paper-flight`. The owner can equip Sunset or switch back to Classic for free. Firestore rules enforce the price and ownership. Keep the catalog, purchase rules and emulator tests in sync when adding items. The game and preview share the same plane geometry and colors. Cosmetic selection does not affect flight physics.
 
 ## Before committing
 

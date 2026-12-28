@@ -16,6 +16,11 @@ const router = createRouter({
       component: () => import("./Friends.vue"),
       meta: { title: "Friends" },
     },
+    {
+      path: "/shop/:gameId?",
+      component: () => import("./Shop.vue"),
+      meta: { title: "Shop" },
+    },
     ...games.map((game) => ({
       path: "/games/" + game.id,
       component: game.load,

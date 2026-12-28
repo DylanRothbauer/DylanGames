@@ -14,7 +14,8 @@ import {
   extendPickups,
   collect,
 } from "./flight.js";
-import { readBest, recordScore } from "../../services/scores.js";
+import { drawPlane } from "./plane.js";
+import { inventory, readBest, recordScore } from "../../services/scores.js";
 
 const surface = ref(),
   controls = ref();
@@ -667,13 +668,7 @@ function draw() {
   c.shadowColor = "#20548245";
   c.shadowBlur = 8;
   c.shadowOffsetY = 6;
-  poly("#fff", -52, -32, 72, 0, -38, 22, -21, 1);
-  c.shadowColor = "transparent";
-  poly("#7399c8", -21, 1, -30, 29, 72, 0);
-  poly("#b5d5f6", -52, -32, -21, 1, 72, 0);
-  poly("#e3f1ff", -52, -32, -14, -5, 72, 0);
-  poly("#fff", -46, 14, 72, 0, -9, -1);
-  poly("#d1e6fb", -46, 14, 72, 0, -16, 20);
+  drawPlane(c, inventory["paper-flight"]?.equipped);
   c.restore();
   drawEffect(x, y);
   drawHeight(g);

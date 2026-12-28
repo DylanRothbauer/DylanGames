@@ -1,3 +1,4 @@
+import { shopApi } from "./shop.js";
 import { friendApi } from "./friends.js";
 import { initializeApp } from "firebase/app";
 import {
@@ -40,6 +41,7 @@ export function connect(config, changed) {
   onAuthStateChanged(auth, changed);
   return {
     friends: friendApi(db),
+    shop: shopApi(db),
     ensureProfile: (account) => ensureProfile(db, account),
     login: () => signInWithPopup(auth, new GoogleAuthProvider()),
     logout: () => signOut(auth),
