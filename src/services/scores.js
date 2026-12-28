@@ -1,3 +1,4 @@
+import { profile } from "../profile.js";
 import { games } from "../games/index.js";
 import { computed, reactive, ref, shallowRef } from "vue";
 
@@ -18,6 +19,8 @@ export const configured = [
   config.appId,
 ].every(Boolean);
 export const user = shallowRef(null);
+export const myAdmin = ref(false);
+export const inventoryErrors = reactive({});
 export const inventory = reactive({});
 export const connections = ref([]);
 export const friendsError = ref(false);
@@ -84,12 +87,15 @@ if (configured) {
         unsubscribe?.();
         for (const id of Object.keys(stats)) delete stats[id];
         for (const id of Object.keys(inventory)) delete inventory[id];
+        for (const id of Object.keys(inventoryErrors))
+          delete inventoryErrors[id];
         competing.value = false;
         changingChoice.value = false;
         rankingError.value = "";
         accountGold.value = null;
         connections.value = [];
         friendsError.value = false;
+        myAdmin.value = false;
         user.value = account;
         busy.value = false;
         message.value = "";
@@ -99,6 +105,12 @@ if (configured) {
               message.value =
                 "Could not set up your player profile. Check Firestore access.";
           });
+          const stopAdmin = client.value.badges.watchAdmin(
+            account.uid,
+            (value) => {
+              if (user.value === account) myAdmin.value = value === true;
+            },
+          );
           const stopFriends = client.value.friends.watch(
             account.uid,
             (rows) => {
@@ -108,18 +120,34 @@ if (configured) {
               if (user.value === account) friendsError.value = true;
             },
           );
-          const stopShop = games
+          const stopShop = [...games, profile]
             .filter((g) => g.items?.length)
             .map((game) =>
               client.value.shop.watch(
                 account.uid,
                 game.id,
                 (data) => {
-                  if (user.value === account) inventory[game.id] = data;
+                  if (user.value !== account) return;
+                  inventory[game.id] = data;
+                  if (game === profile)
+                    client.value.badges.sync(account.uid, data).catch(() => {
+                      if (user.value === account)
+                        message.value =
+                          "Your profile appearance could not sync to friends and leaderboards.";
+                    });
                 },
-                () => {
-                  if (user.value === account)
-                    message.value = "Could not load your cosmetics.";
+                (error) => {
+                  if (user.value === account) {
+                    delete inventory[game.id];
+                    inventoryErrors[game.id] =
+                      error?.code === "permission-denied"
+                        ? "Access to your " +
+                          game.title +
+                          " collection was denied. Refresh to retry."
+                        : "Could not load your " +
+                          game.title +
+                          " collection. Check your connection and refresh.";
+                  }
                 },
               ),
             );
@@ -162,6 +190,7 @@ if (configured) {
             },
           );
           unsubscribe = () => {
+            stopAdmin();
             stopFriends();
             stopShop.forEach((stop) => stop());
             stopGold();
@@ -224,7 +253,7 @@ export function readBest(id) {
   return best;
 }
 
-export function recordScore(id, value, coins = 0) {
+export function recordScore(id, value, coins = 0, log) {
   const storageKey = key(id);
   const best = Math.max(readBest(id), value);
   local.set(storageKey, best);
@@ -241,7 +270,7 @@ export function recordScore(id, value, coins = 0) {
     } catch {}
   }
   if (uid) {
-    client.value.save(uid, id, value, coins).catch(() => {
+    client.value.save(uid, id, value, coins, log).catch(() => {
       if (user.value?.uid === uid)
         message.value =
           "Flight could not sync. Your best is on this device, but gold could not be credited.";

@@ -1,10 +1,12 @@
 ﻿<script setup>
+import { drawSky, zone, zoneHeight } from "./sky.js";
+import { milestones, crossed, drawRecords } from "./records.js";
+import { drawTrail } from "./trails.js";
 import FlightLog from "./FlightLog.vue";
-import { startLog, sample } from "./log.js";
-let log;
-const showingLog = ref(false);
-import { ref, onMounted, onUnmounted, computed } from "vue";
+import { powerUps, startLog, sample } from "./log.js";
+import { ref, onMounted, onUnmounted, computed, watch } from "vue";
 import {
+  durations,
   collectCoin,
   recover,
   extendGround,
@@ -15,8 +17,19 @@ import {
   collect,
 } from "./flight.js";
 import { drawPlane } from "./plane.js";
-import { inventory, readBest, recordScore } from "../../services/scores.js";
+import {
+  connections,
+  user,
+  client,
+  inventory,
+  readBest,
+  recordScore,
+} from "../../services/scores.js";
 
+let log,
+  trailSeed = 0;
+const showingLog = ref(false),
+  altitude = ref(0);
 const surface = ref(),
   controls = ref();
 const angle = ref(30),
@@ -35,9 +48,40 @@ const actions = {
   landed: "Try again",
 };
 
+const friends = ref([]);
+const markers = computed(() => milestones(best.value, friends.value));
+let personalAtLaunch = 0;
+let celebration;
+const friendIds = computed(() =>
+  connections.value
+    .filter((r) => r.accepted)
+    .map((r) => r.members.find((id) => id !== user.value?.uid)),
+);
+watch(
+  [user, friendIds],
+  async ([account, ids], _, cleanup) => {
+    friends.value = [];
+    if (!account || !ids.length) return;
+    let active = true;
+    cleanup(() => (active = false));
+    try {
+      const rows = await client.value.friends.records("paper-flight", ids);
+      if (active) friends.value = rows;
+    } catch {
+      // Keep personal milestones available offline.
+    }
+  },
+  { immediate: true },
+);
+
 const coins = ref(0);
 let pickups, effect, pads;
 const colors = {
+  magnet: "#cf8200",
+  jet: "#1466bc",
+  balloon: "#e43c89",
+  portal: "#783cd9",
+  feather: "#169864",
   coin: "#c48200",
   speed: "#ff9620",
   lift: "#7652e9",
@@ -48,7 +92,11 @@ const colors = {
   blast: "#e7431e",
 };
 
+let warp;
+const warpDuration = 1300;
 function reset() {
+  warp = null;
+  celebration = null;
   showingLog.value = false;
   coins.value = 0;
   pads = [];
@@ -61,6 +109,7 @@ function reset() {
   power.value = 1;
   trail = [];
   last = performance.now();
+  altitude.value = 0;
   distance.value = 0;
 
   status.value = "Distance";
@@ -98,8 +147,14 @@ function frame(now) {
   if (mode.value !== "flying") return;
   let dt = Math.min(0.08, (now - last) / 1000);
   last = now;
-  extendGround(pads, plane.x);
-  extendPickups(pickups, plane.x, plane.y, w / scale, h / scale);
+  // Freeze flight physics and boost clocks until the exit opens.
+  if (warp) {
+    dt = 0;
+    if (now - warp.start >= warpDuration) warp = null;
+  }
+  const viewX = visibleDistance();
+  extendGround(pads, viewX);
+  extendPickups(pickups, visibleDistance(), plane.y, w / scale, h / scale);
   let stopped = false;
   while (dt > 0 && !stopped) {
     const t = Math.min(dt, 1 / 120);
@@ -117,23 +172,52 @@ function frame(now) {
       trail = [];
       effect = { type: pad.type, start: now };
     }
-    trail.push({ x: plane.x, y: plane.y, time: now - dt * 1000 });
-    const hit = !plane.touched && collect(plane, pickups.items);
+    trail.push({
+      seed: trailSeed++,
+      x: plane.x,
+      y: plane.y,
+      time: now - dt * 1000,
+    });
+    const before = plane.x;
+    const hit = !plane.touched && collect(plane, pickups.items, pickups.random);
     if (hit) {
       log.counts[hit.type]++;
+      if (hit.type === "portal") {
+        warp = {
+          start: now,
+          from: before,
+          meters: Math.round(plane.x - before),
+        };
+        trail = [];
+        effect = null;
+        break;
+      }
       effect = { type: hit.type, start: now };
     }
     if (hit || pad) sample(log, plane);
     dt -= t;
   }
-  while (trail.length && now - trail[0].time > 260) trail.shift();
-  distance.value = plane.x;
+  while (trail.length && now - trail[0].time > 520) trail.shift();
+  const passed = crossed(markers.value, distance.value, visibleDistance());
+  if (passed.length) {
+    const personal = passed.some((r) => r.personal);
+    celebration = {
+      time: now,
+      text: personal
+        ? "New personal best!"
+        : passed.length === 1
+          ? "Passed " + passed[0].name + "!"
+          : "Passed " + passed.length + " friends!",
+    };
+  }
+  altitude.value = plane.y;
+  distance.value = visibleDistance();
 
   if (stopped) {
     mode.value = "landed";
     showingLog.value = true;
     status.value = plane.x > best.value ? "New best!" : "Landed";
-    recordScore("paper-flight", plane.x, coins.value);
+    recordScore("paper-flight", plane.x, coins.value, log);
   } else animation = requestAnimationFrame(frame);
   draw();
 }
@@ -147,6 +231,7 @@ function toggle() {
     return;
   }
   cancelAnimationFrame(animation);
+  personalAtLaunch = best.value;
   log = startLog(plane, angle.value, power.value);
   mode.value = "flying";
   if (power.value === 100) effect = { type: "max", start: performance.now() };
@@ -178,22 +263,23 @@ function poly(color, ...coords) {
   c.fill();
 }
 function scenery(cam, g) {
-  const sky = c.createLinearGradient(0, 0, 0, h * 0.72);
-  sky.addColorStop(0, "#7acbfa");
-  sky.addColorStop(1, "#e2f9ff");
-  c.fillStyle = sky;
-  c.fillRect(0, 0, w, h);
-  const u = Math.min(w / 950, h / 690),
-    sun = w * 0.81;
-  for (const r of [85, 67, 50])
-    dot(sun, h * 0.28, r * u, r === 50 ? "#fff2a4" : "#fffbd633");
+  const u = Math.max(0.1, Math.min(w / 950, h / 690));
+  drawSky(c, w, h, plane.y, cam, u, dot, poly);
+  const level = plane.y / zoneHeight;
+  if (level >= 3) return;
+  c.save();
+  c.globalAlpha = Math.max(0, Math.min(1, 3 - level));
   for (
     let i = Math.floor((cam * 0.09) / (330 * u)) - 1;
     i * 330 * u < w + cam * 0.09;
     i++
   ) {
     let x = i * 330 * u - cam * 0.09,
-      y = h * (0.32 + 0.105 * Math.sin(i * 5 + 1));
+      y =
+        h *
+        (0.32 +
+          0.105 * Math.sin(i * 5 + 1) +
+          Math.min(0.47, Math.max(0, level - 0.8) * 0.48));
     c.save();
     c.translate(x, y);
     c.scale(u, u);
@@ -208,7 +294,10 @@ function scenery(cam, g) {
     c.fillRect(-24, 0, 139, 26);
     c.restore();
   }
+  c.restore();
   const base = ground + (g - ground) * 0.28;
+  c.save();
+  c.globalAlpha = Math.max(0, Math.min(1, 3 - level));
   c.fillStyle = "#91c6df";
   c.fillRect(0, base, w, h);
   for (
@@ -284,6 +373,7 @@ function scenery(cam, g) {
       }
     }
   }
+  c.restore();
   c.fillStyle = "#95d569";
   c.fillRect(0, g, w, h);
   c.fillStyle = "#c6ea76";
@@ -309,7 +399,66 @@ function drawPickups(origin, g) {
     dot(0, 0, 29, color + "44");
     dot(0, 0, 22, "white");
     dot(0, 0, 19, color);
-    if (item.type === "rocket") {
+    if (item.type === "magnet") {
+      c.lineWidth = 6;
+      c.strokeStyle = "white";
+      c.beginPath();
+      c.moveTo(-8, -10);
+      c.arc(0, 1, 8, Math.PI, 0, true);
+      c.lineTo(8, -10);
+      c.stroke();
+      dot(0, -8, 3, "#ffe573");
+    } else if (item.type === "jet") {
+      poly("white", -6, -8, 7, -8, 15, 0, 7, 8, -6, 8);
+      for (const i of [-5, 0, 5])
+        poly("#8effff", -8, i - 2, i === 0 ? -17 : -13, i, -8, i + 2);
+    } else if (item.type === "balloon") {
+      dot(0, -4, 10, "white");
+      dot(-4, -8, 3, "#ffa0cc");
+      poly("white", 0, 4, -3, 9, -1, 9, 0, 15, 1, 9, 3, 9);
+    } else if (item.type === "portal") {
+      c.rotate(0.4);
+      c.lineWidth = 3;
+      for (const r of [6, 12]) {
+        c.beginPath();
+        c.ellipse(0, 0, r * 0.72, r, 0, 0, Math.PI * 2);
+        c.strokeStyle = r === 6 ? "#83fffe" : "white";
+        c.stroke();
+      }
+    } else if (item.type === "feather") {
+      c.rotate(0.65);
+      poly(
+        "white",
+        -1,
+        16,
+        -1,
+        9,
+        -7,
+        4,
+        -7,
+        -4,
+        -4,
+        -2,
+        -6,
+        -8,
+        0,
+        -16,
+        6,
+        -9,
+        7,
+        -3,
+        2,
+        2,
+        7,
+        0,
+        6,
+        5,
+        1,
+        10,
+        1,
+        16,
+      );
+    } else if (item.type === "rocket") {
       c.rotate(Math.PI / 4);
       poly(
         "white",
@@ -389,17 +538,18 @@ function drawEffect(x, y) {
   c.lineWidth = 5;
   c.strokeStyle = "white";
   c.fillStyle = color;
-  const label = {
-    coin: "+1 gold",
-    speed: "Speed boost!",
-    lift: "Lift!",
-    rocket: "Rocket!",
-    updraft: "Updraft!",
-    max: "Max power!",
-    trampoline: "Bounce!",
-    blast: "Blast off!",
-  }[effect.type];
-  const top = y - 52 - 32 * t;
+  const label =
+    {
+      coin: "+1 gold",
+      speed: "Speed boost!",
+      lift: "Lift!",
+      rocket: "Rocket!",
+      updraft: "Updraft!",
+      max: "Max power!",
+      trampoline: "Bounce!",
+      blast: "Blast off!",
+    }[effect.type] ?? powerUps[effect.type] + "!";
+  const top = y < Math.max(240, h * 0.42) ? y + 60 + 18 * t : y - 52 - 32 * t;
   c.strokeText(label, x, top);
   c.fillText(label, x, top);
   c.restore();
@@ -441,8 +591,8 @@ function drawHeight(g) {
   c.save();
   c.textAlign = "left";
   c.font = "bold 12px system-ui";
-  c.fillStyle = "#183656";
-  c.strokeStyle = "#ffffffcf";
+  c.fillStyle = plane.y > zoneHeight * 2.3 ? "#ffffff" : "#183656";
+  c.strokeStyle = plane.y > zoneHeight * 2.3 ? "#182757" : "#ffffffcf";
   c.lineWidth = 3;
   for (
     let m = Math.max(0, Math.ceil((g - bottom) / scale));
@@ -581,11 +731,56 @@ function drawCoins(origin, g) {
   c.restore();
 }
 
+function visibleDistance() {
+  return warp && last - warp.start < warpDuration / 2 ? warp.from : plane.x;
+}
+
+function drawPortal(x, y, t) {
+  const pulse = Math.sin(Math.PI * t);
+  const radius = Math.min(80, w * 0.17) * Math.sqrt(pulse);
+  c.save();
+  c.fillStyle = "rgba(28,10,72," + pulse ** 5 + ")";
+  c.fillRect(0, 0, w, h);
+  c.translate(x, y);
+  c.rotate(t * Math.PI * 2);
+  c.shadowBlur = 16;
+  c.shadowColor = "#a966ff";
+  dot(0, 0, radius, "#24104d");
+  for (let i = 0; i < 3; i++) {
+    const angle = (i * Math.PI * 2) / 3;
+    c.strokeStyle = ["#7fffff", "#b782ff", "#fff"][i];
+    c.lineWidth = 4;
+    c.beginPath();
+    c.arc(0, 0, radius, angle, angle + 1.95);
+    c.stroke();
+    for (let j = 0; j < 10; j++) {
+      const a = angle + j * 0.19;
+      const r = radius * (1.1 + ((j * 0.31 + t * 2) % 1) * 1.2);
+      dot(Math.cos(a) * r, Math.sin(a) * r, 2 * pulse, c.strokeStyle);
+    }
+  }
+  c.restore();
+}
 function draw() {
-  const cam = Math.max(0, plane.x * scale - w * 0.36),
+  const shownX = visibleDistance();
+  const cam = Math.max(0, shownX * scale - w * 0.36),
     origin = w * 0.19 - cam;
-  const g = Math.max(ground, plane.y * scale + h * 0.32);
+  const g = Math.max(
+    ground,
+    plane.y * scale + Math.max(h * 0.32, Math.min(h * 0.46, 190)),
+  );
   scenery(cam, g);
+  drawRecords(
+    c,
+    mode.value === "landed"
+      ? milestones(personalAtLaunch, friends.value)
+      : markers.value,
+    origin,
+    scale,
+    g,
+    w,
+    h,
+  );
   drawGroundPads(origin, g);
   drawCoins(origin, g);
   c.fillStyle = "#377557";
@@ -602,7 +797,7 @@ function draw() {
       c.fillStyle = "#377557";
     }
   }
-  const x = origin + plane.x * scale,
+  const x = origin + shownX * scale,
     y = g - plane.y * scale - 9;
   const s = Math.min(1, w / 570, h / 530) * (aiming.value ? 1 : 0.75);
   const pitch = plane.pitch;
@@ -626,34 +821,84 @@ function draw() {
   }
   if (mode.value === "flying" && !plane.touched) {
     c.save();
+    const style = inventory["paper-flight"]?.trail;
+    if (style)
+      drawTrail(
+        c,
+        style,
+        trail.map((p) => ({
+          x: origin + p.x * scale,
+          y: g - p.y * scale - 9,
+          strength: 1 - (last - p.time) / 520,
+          seed: p.seed,
+        })),
+        s,
+      );
     c.lineCap = "round";
-    for (let i = 1; i < trail.length; i++) {
-      const a = trail[i - 1],
-        b = trail[i];
-      const fade = 1 - (last - a.time) / 260;
-      const nx = b.y - a.y,
-        ny = b.x - a.x;
-      const length = Math.hypot(nx, ny) || 1;
-      for (const offset of [-14, 9]) {
-        const dx = (offset * s * nx) / length,
-          dy = (offset * s * ny) / length;
-        c.beginPath();
-        c.moveTo(origin + a.x * scale + dx, g - a.y * scale - 9 + dy);
-        c.lineTo(origin + b.x * scale + dx, g - b.y * scale - 9 + dy);
-        c.lineWidth = (1 + 2 * fade) * s;
-        c.globalAlpha = 0.75 * fade * fade;
-        c.strokeStyle = "white";
-        c.stroke();
+    if (!style)
+      for (let i = 1; i < trail.length; i++) {
+        const a = trail[i - 1],
+          b = trail[i];
+        const fade = 1 - (last - a.time) / 260;
+        if (fade <= 0) continue;
+        const nx = b.y - a.y,
+          ny = b.x - a.x;
+        const length = Math.hypot(nx, ny) || 1;
+        for (const offset of [-14, 9]) {
+          const dx = (offset * s * nx) / length,
+            dy = (offset * s * ny) / length;
+          c.beginPath();
+          c.moveTo(origin + a.x * scale + dx, g - a.y * scale - 9 + dy);
+          c.lineTo(origin + b.x * scale + dx, g - b.y * scale - 9 + dy);
+          c.lineWidth = (1 + 2 * fade) * s;
+          c.globalAlpha = 0.75 * fade * fade;
+          c.strokeStyle = "white";
+          c.stroke();
+        }
       }
-    }
     c.restore();
   }
   drawPickups(origin, g);
   c.save();
-  c.translate(x, centerY);
+  if (warp) {
+    const progress = Math.max(0, (last - warp.start) / warpDuration);
+    drawPortal(x, centerY, progress);
+    const size = Math.max(0, 1 - Math.sin(Math.PI * progress) * 1.15);
+    c.translate(x, centerY);
+    c.scale(size, size);
+  } else c.translate(x, centerY);
+  if (plane.balloon > 0) {
+    c.strokeStyle = "white";
+    c.lineWidth = 2;
+    c.beginPath();
+    c.moveTo(0, 0);
+    c.lineTo(-8, -43);
+    c.stroke();
+    dot(-8, -55, 16, colors.balloon);
+    dot(-14, -61, 4, "#ffd2ea");
+  }
+  // A shrinking arc for each active boost, including overlapping effects.
+  let radius = 34;
+  for (const [key, duration] of Object.entries(durations)) {
+    if (!(plane[key] > 0)) continue;
+    c.beginPath();
+    c.arc(0, 0, radius, 0, (Math.PI * plane[key]) / duration);
+    c.lineWidth = 5;
+    c.strokeStyle = "white";
+    c.stroke();
+    c.lineWidth = 3;
+    c.strokeStyle = colors[key];
+    c.stroke();
+    radius += 6;
+  }
   c.rotate(pitch);
   c.scale(s, s);
   if (aiming.value) drawAimArrow();
+  if (plane.jet > 0) {
+    const tail = -125 - 10 * Math.sin(last / 24);
+    poly("#267aff", -30, -10, tail, 0, -30, 10);
+    poly("#8fffff", -30, -6, tail + 24, 0, -30, 6);
+  }
   if (plane.rocket > 0) {
     const tail = -102 - 14 * Math.sin(last / 32);
     poly("#ff6523", -30, -13, tail, 0, -30, 11);
@@ -672,6 +917,35 @@ function draw() {
   c.restore();
   drawEffect(x, y);
   drawHeight(g);
+  if (warp) {
+    c.save();
+    const top = Math.max(82, centerY - 118);
+    c.fillStyle = "#321767";
+    c.beginPath();
+    c.roundRect(w / 2 - 100, top - 20, 200, 40, 20);
+    c.fill();
+    c.textAlign = "center";
+    c.font = "900 20px system-ui";
+    c.fillStyle = "#96ffff";
+    c.fillText("Portal  +" + warp.meters + " m", w / 2, top + 7);
+    c.restore();
+  }
+  if (
+    celebration &&
+    last - celebration.time < 1600 &&
+    mode.value === "flying"
+  ) {
+    c.save();
+    c.font = "800 16px system-ui";
+    c.textAlign = "center";
+    c.fillStyle = "#183656";
+    c.beginPath();
+    c.roundRect(w / 2 - 125, h * 0.73 - 20, 250, 36, 18);
+    c.fill();
+    c.fillStyle = "#ffe38a";
+    c.fillText(celebration.text, w / 2, h * 0.73 + 4, 230);
+    c.restore();
+  }
 }
 function resize() {
   w = innerWidth;
@@ -681,12 +955,16 @@ function resize() {
   c.scale(devicePixelRatio, devicePixelRatio);
   ground = Math.min(h * 0.68, controls.value.getBoundingClientRect().top - 42);
   scale = Math.min(35, w / 22, ground / 10);
-  extendPickups(pickups, plane.x, plane.y, w / scale, h / scale);
+  extendPickups(pickups, visibleDistance(), plane.y, w / scale, h / scale);
   draw();
 }
 </script>
 <template>
-  <div class="game" :class="{ aiming }" @click="aiming && toggle()">
+  <div
+    class="game"
+    :class="{ aiming, night: altitude > zoneHeight * 2.3 }"
+    @click="aiming && toggle()"
+  >
     <RouterLink @click.stop class="back" to="/">&larr; All games</RouterLink>
     <canvas ref="surface" aria-hidden="true"></canvas>
     <header>
@@ -713,7 +991,9 @@ function resize() {
     </header>
     <main>
       <div>
-        <small>{{ status }}</small><strong>{{ distance.toFixed(1) }}</strong
+        <small>{{
+          altitude >= zoneHeight ? zone(altitude) : status
+        }}</small><strong>{{ distance.toFixed(1) }}</strong
         ><span>m</span>
       </div>
     </main>
@@ -938,5 +1218,11 @@ button:active {
   background: #fff;
   color: #183656;
   box-shadow: 0 4px #bdd4ea;
+}
+.night h1,
+.night main,
+.night .back {
+  color: white;
+  text-shadow: 0 1px 6px #131839;
 }
 </style>

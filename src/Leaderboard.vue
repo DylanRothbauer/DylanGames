@@ -1,4 +1,5 @@
 ﻿<script setup>
+import CommunityBadge from "./CommunityBadge.vue";
 import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { games } from "./games/index.js";
@@ -90,7 +91,7 @@ import RankingChoice from "./RankingChoice.vue";
               <b>{{ i + 1 }}</b>
             </td>
             <td>
-              {{ row.name }}
+              <CommunityBadge :uid="row.uid" :name="row.name" />
               <small v-if="user?.uid === row.uid">You</small>
             </td>
             <td>{{ game.formatScore(row.best) }}</td>

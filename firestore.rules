@@ -59,28 +59,114 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['enabled'])
         && request.resource.data.enabled is bool;
     }
-    function planePurchase(uid) {
+    function acceptedFriend(uid) {
+      let me = request.auth.uid;
+      let pair = me < uid ? me + '~' + uid : uid + '~' + me;
+      let path = /databases/$(database)/documents/friendships/$(pair);
+      return exists(path) && get(path).data.accepted == true
+        && get(path).data.members.hasAll([me,uid]);
+    }
+    function canSeeBadge(uid) {
+      return (request.auth != null && request.auth.uid == uid)
+        || exists(/databases/$(database)/documents/leaderboards/paper-flight/entries/$(uid))
+        || (request.auth != null && acceptedFriend(uid));
+    }
+    match /playerCards/{uid} {
+      function equippedOnly() {
+        let d = request.resource.data;
+        let p = getAfter(/databases/$(database)/documents/users/$(uid)/cosmetics/profile).data;
+        return d.keys().hasOnly(['avatar','title','color','border'])
+          && d.avatar == p.get('avatar',null) && d.title == p.get('title',null)
+          && d.color == p.get('color',null) && d.border == p.get('border',null);
+      }
+      allow get: if canSeeBadge(uid);
+      allow create, update: if request.auth != null && request.auth.uid == uid && equippedOnly();
+    }
+    match /adminLabels/{uid} {
+      function developer() {
+        return request.auth != null && request.auth.uid == '2yn89fp5k3cYdR0DU9ytMI3PUlF3' && uid != request.auth.uid;
+      }
+      allow get: if canSeeBadge(uid);
+      allow create, update: if developer() && acceptedFriend(uid)
+        && request.resource.data.keys().hasOnly(['admin']) && request.resource.data.admin == true;
+      allow delete: if developer();
+    }
+    function trailIds() {
+      return ['embers','bubbles','prism','stardust','lightning','snow','pixels','blossoms','smoke','confetti'];
+    }
+    function validSelection(d) {
+      let plane = d.get('equipped',null);
+      let trail = d.get('trail',null);
+      return d.keys().hasOnly(['owned','equipped','trail'])
+        && (plane == null || (plane in d.owned && !(plane in trailIds())))
+        && (trail == null || (trail in d.owned && trail in trailIds()));
+    }
+    function cosmeticPurchase(uid) {
       let item = /databases/$(database)/documents/users/$(uid)/cosmetics/paper-flight;
       let wallet = /databases/$(database)/documents/users/$(uid)/wallet/gold;
       let after = getAfter(wallet).data;
       let inventory = getAfter(item).data;
       let owned = exists(item) ? get(item).data.owned : [];
-      let prices = {'sunset':5, 'storm':25, 'rainbow':50, 'galaxy':100};
-      return inventory.equipped in prices && !(inventory.equipped in owned)
-        && inventory.keys().hasOnly(['owned','equipped'])
-        && inventory.owned == owned.concat([inventory.equipped])
+      let prices = {'sunset':250, 'storm':450, 'rainbow':700, 'galaxy':1200,
+        'racer':400, 'koi':550, 'gilded':1800, 'embers':500, 'bubbles':700, 'prism':1000, 'stardust':1500,
+        'crane':2000, 'stealth':2200, 'newsprint':500, 'cardboard':400, 'ice':1400,
+        'lava':1700, 'holo':1900, 'sketch':700, 'melon':900, 'lightning':1300,
+        'snow':900, 'pixels':600, 'blossoms':1200, 'smoke':400, 'confetti':800};
+      let added = inventory.owned[owned.size()];
+      return added in prices && !(added in owned)
+        && inventory.owned == owned.concat([added])
+        && validSelection(inventory)
+        && inventory[added in trailIds() ? 'trail' : 'equipped'] == added
         && after.keys().hasOnly(['balance']) && after.balance is int
-        && after.balance >= 0 && after.balance == get(wallet).data.balance - prices[inventory.equipped];
+        && after.balance >= 0 && after.balance == get(wallet).data.balance - prices[added];
     }
     match /users/{uid}/cosmetics/paper-flight {
       function owner() {
         return request.auth != null && request.auth.uid == uid;
       }
       allow get: if owner();
-      allow create: if owner() && planePurchase(uid);
-      allow update: if owner()
-        && (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['equipped'])
-        && (request.resource.data.equipped == null || request.resource.data.equipped in resource.data.owned) || planePurchase(uid));
+      allow create: if owner() && cosmeticPurchase(uid);
+      allow update: if owner() && (request.resource.data.owned == resource.data.owned
+        ? validSelection(request.resource.data) : cosmeticPurchase(uid));
+    }
+    function ownershipChanged(uid, section) {
+      let path = /databases/$(database)/documents/users/$(uid)/cosmetics/$(section);
+      return existsAfter(path) && getAfter(path).data.owned != (exists(path) ? get(path).data.owned : []);
+    }
+    function profileSlot(d, key, free, paid) {
+      let id = d.get(key,null);
+      return id == null || id == free || (id in paid && id in d.owned);
+    }
+    function validProfile(d) {
+      return d.keys().hasOnly(['owned','avatar','color','title','border'])
+        && profileSlot(d,'avatar','initials',['fox','pilot','dragon'])
+        && profileSlot(d,'color','blue',['berry','jade','violet'])
+        && profileSlot(d,'title','rookie',['aviator','cloud','legend'])
+        && profileSlot(d,'border','breeze',['sun','aurora','spectrum']);
+    }
+    function profilePurchase(uid) {
+      let path = /databases/$(database)/documents/users/$(uid)/cosmetics/profile;
+      let wallet = /databases/$(database)/documents/users/$(uid)/wallet/gold;
+      let after = getAfter(wallet).data;
+      let d = getAfter(path).data;
+      let owned = exists(path) ? get(path).data.owned : [];
+      let prices = {'fox':600,'pilot':900,'dragon':1100,'berry':500,'jade':500,'violet':650,
+        'aviator':700,'cloud':850,'legend':1400,'sun':900,'aurora':1150,'spectrum':1500};
+      let added = d.owned[owned.size()];
+      return added in prices && !(added in owned)
+        && d.owned == owned.concat([added])
+        && added in [d.get('avatar',null),d.get('color',null),d.get('title',null),d.get('border',null)]
+        && after.keys().hasOnly(['balance']) && after.balance is int && after.balance >= 0
+        && after.balance == get(wallet).data.balance - prices[added]
+        && !ownershipChanged(uid,'paper-flight');
+    }
+    match /users/{uid}/cosmetics/profile {
+      function owner() {
+        return request.auth != null && request.auth.uid == uid;
+      }
+      allow get: if owner();
+      allow create, update: if owner() && validProfile(request.resource.data)
+        && (ownershipChanged(uid,'profile') ? profilePurchase(uid) : request.resource.data.owned is list);
     }
     match /users/{uid}/wallet/gold {
       function owner() {
@@ -97,7 +183,7 @@ service cloud.firestore {
       allow get: if owner();
       allow create: if owner() && earned(0);
       allow update: if owner() && (request.resource.data.balance < resource.data.balance
-        ? planePurchase(uid) : earned(resource.data.balance));
+        ? (ownershipChanged(uid,'profile') ? profilePurchase(uid) : cosmeticPurchase(uid)) : earned(resource.data.balance));
     }
     match /users/{uid} {
       allow get: if request.auth != null && request.auth.uid == uid;
@@ -107,6 +193,30 @@ service cloud.firestore {
         && request.resource.data.displayName.size() > 0
         && request.resource.data.displayName.size() <= 100
         && request.resource.data.createdAt == request.time;
+    }
+    match /users/{uid}/statistics/paper-flight {
+      function owner() {
+        return request.auth != null && request.auth.uid == uid;
+      }
+      function validTotals() {
+        let d = request.resource.data;
+        let score = getAfter(/databases/$(database)/documents/users/$(uid)/games/paper-flight).data;
+        let old = resource == null ? {} : resource.data;
+        return d.keys().hasOnly(['flight','tracked','distance','coins','pickups','height','speed','airtime','angles','history'])
+          && score.lastPlayed == request.time && d.flight == score.plays
+          && d.flight > old.get('flight',0) && d.tracked == old.get('tracked',0) + 1
+          && d.distance == old.get('distance',0) + score.latest
+          && d.coins is int && d.coins >= old.get('coins',0)
+          && d.coins - old.get('coins',0) <= score.latest / 2 + 1
+          && d.pickups is int && d.pickups >= old.get('pickups',0)
+          && d.height is number && d.height >= old.get('height',0)
+          && d.speed is number && d.speed >= old.get('speed',0)
+          && d.airtime is number && d.airtime >= old.get('airtime',0)
+          && d.angles is map && d.angles.size() <= 86
+          && d.history is list && d.history.size() <= 500;
+      }
+      allow get: if owner();
+      allow create, update: if owner() && validTotals();
     }
     match /users/{uid}/games/{game} {
       function owner() {

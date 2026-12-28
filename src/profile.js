@@ -1,0 +1,67 @@
+export const slots = {
+  avatar: "Pictures",
+  color: "Name colors",
+  title: "Titles",
+  border: "Borders",
+};
+export const defaults = {
+  avatar: "Google picture",
+  color: "Navy",
+  title: "No title",
+  border: "No border",
+};
+export const profile = {
+  id: "profile",
+  title: "Profile",
+  items: [
+    ["initials", "Initials", "avatar", 0],
+    ["fox", "Fox", "avatar", 600, "\u{1F98A}", "#ffe0bb"],
+    [
+      "pilot",
+      "Space Pilot",
+      "avatar",
+      900,
+      "\u{1F9D1}\u200D\u{1F680}",
+      "#d7cfff",
+    ],
+    ["dragon", "Dragon", "avatar", 1100, "\u{1F432}", "#aaf4da"],
+    ["blue", "Sky Blue", "color", 0, "#155fc2"],
+    ["berry", "Wild Berry", "color", 500, "#b51559"],
+    ["jade", "Jade", "color", 500, "#00765b"],
+    ["violet", "Ultraviolet", "color", 650, "#7828c1"],
+    ["rookie", "Rookie", "title", 0],
+    ["aviator", "Ace Pilot", "title", 700],
+    ["cloud", "Cloud Chaser", "title", 850],
+    ["legend", "Arcade Legend", "title", 1400],
+    ["breeze", "Sea Breeze", "border", 0, "#007acc, #91f8ef, #143eae, #007acc"],
+    [
+      "sun",
+      "Solar Flare",
+      "border",
+      900,
+      "#e22d17, #ffdc37, #ff6918, #fff591, #e22d17",
+    ],
+    [
+      "aurora",
+      "Aurora",
+      "border",
+      1150,
+      "#4923c8, #49ffe3, #2475ff, #ff64db, #4923c8",
+    ],
+    [
+      "spectrum",
+      "Rainbow Rush",
+      "border",
+      1500,
+      "#fe335f, #ffc21a, #32df91, #258cff, #9227ff, #fe335f",
+    ],
+  ].map(([id, title, slot, price, value, background]) => ({
+    id,
+    title,
+    slot,
+    price,
+    value,
+    background,
+    category: slots[slot],
+  })),
+};

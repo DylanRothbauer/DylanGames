@@ -106,6 +106,7 @@ Run the simulation and Flight Log checks directly with Node.js.
 
 ```sh
 node tests/pickups.mjs
+node tests/scenery.mjs
 node tests/flightLog.mjs
 ```
 
@@ -141,12 +142,18 @@ Review changes to the active database rules before deploying them separately.
 npx firebase-tools deploy --only firestore:rules --project dylangames
 ```
 
+## Paper Flight markers and scenery
+
+Gold markers show the personal best. Purple markers use accepted friends' published bests. The camera keeps markers visible above the ground at high altitudes. The sky transitions through clouds, balloons, jets, stars and orbit at 50, 100, 150, 200 and 250 meters. Scenery and trail rendering do not consume pickup randomness.
+
 ## Cosmetic shop
 
 [Open the shop](https://dylangames.web.app/#/shop). Each game with an `items` list in the game registry has a shop section. Guests can preview cosmetics. Purchases use signed-in gold only.
 
-Paper Flight offers Sunset (5 gold), Storm (25), Rainbow (50) and Galaxy (100). A Firestore transaction debits the wallet and grants ownership in `users/{uid}/cosmetics/paper-flight`. The owner can equip Sunset or switch back to Classic for free. Firestore rules enforce the price and ownership. Keep the catalog, purchase rules and emulator tests in sync when adding items. The game and preview share the same plane geometry and colors. Cosmetic selection does not affect flight physics.
+Paper Flight has separate plane and trail slots. A player can switch either slot back to the free default without losing owned items. The catalog is in `plane.js` and `trails.js`. A Firestore transaction debits the wallet and grants ownership in `users/{uid}/cosmetics/paper-flight`. The equipped plane uses the existing `equipped` field. The optional `trail` field defaults to the original wind trail. Firestore rules enforce the price and ownership. Keep the catalog, purchase rules and emulator tests in sync when adding items. The game and preview share the same plane geometry and colors. Cosmetic selection does not affect flight physics.
 
 ## Before committing
 
 Review `git status --short` and `git diff --cached`. Confirm that `git check-ignore -v .env.local` reports an ignore rule. Keep the blank credential fields in `.env.example`. Git ignore rules do not remove files already tracked or erase previous commits. If a private credential was committed, revoke or rotate it before cleaning up the repository history.
+
+Signed-in players can open `/profile` from their name in the library. The Profile section in `/shop/profile` shares the gold wallet with games. The catalog in `src/profile.js` defines avatar, name color, title and border options. Firestore stores owned IDs and equipped slots in the private `users/{uid}/cosmetics/profile` document. Google photos are rendered from the signed-in account and are not copied to public records. Update profile prices and slot rules in `firestore.rules` alongside catalog changes.

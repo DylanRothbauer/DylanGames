@@ -5,22 +5,33 @@ export function launchSpeed(power) {
 function step(p, dt) {
   // Air resistance and lift diminish as the glider slows.
   p.vx *= Math.exp(-0.15 * dt);
-  p.vy += (0.006 * p.vx * p.vx - 9.81 - 0.32 * p.vy) * dt;
+  const gravity = p.feather > 0 ? 4.9 : 9.81;
+  p.vy += (0.006 * p.vx * p.vx - gravity - 0.32 * p.vy) * dt;
   if (p.rocket > 0) {
     p.vx = Math.min(46, p.vx + 21 * dt);
     p.vy = Math.min(18, p.vy + 9 * dt);
-    p.rocket -= dt;
   }
   if (p.updraft > 0) {
     p.vy = Math.min(18, p.vy + 24 * dt);
-    p.updraft -= dt;
   }
+  if (p.jet > 0) p.vx = Math.min(46, p.vx + 12 * dt);
+  if (p.balloon > 0 && p.vy < 6) p.vy += (6 - p.vy) * (1 - Math.exp(-5 * dt));
+  for (const key of timed) if (p[key] > 0) p[key] = Math.max(0, p[key] - dt);
   const dy = p.vy * dt;
   p.x += p.vx * (p.y + dy < 0 ? -p.y / p.vy : dt);
   p.y = Math.max(0, p.y + dy);
 }
 
-const pickupTypes = ["lift", "rocket", "speed", "updraft"];
+export const durations = {
+  rocket: 1.25,
+  updraft: 1,
+  magnet: 5,
+  jet: 3,
+  balloon: 2.5,
+  feather: 5,
+};
+const timed = Object.keys(durations);
+const pickupTypes = ["lift", "speed", "portal", ...timed];
 
 // Each column remembers how high it has generated, even on descent.
 export function createPickups(random = Math.random) {
@@ -53,7 +64,7 @@ export function extendPickups(field, x, y, width, height) {
   }
 }
 
-export function collect(plane, pickups) {
+export function collect(plane, pickups, random = Math.random) {
   if (plane.y <= 0) return;
   const hit = pickups.find(
     (item) =>
@@ -64,14 +75,15 @@ export function collect(plane, pickups) {
   );
   if (!hit) return;
   hit.taken = true;
+  if (timed.includes(hit.type)) plane[hit.type] = durations[hit.type];
+  if (hit.type === "portal") plane.x += 150 + Math.floor(random() * 51);
+  if (hit.type === "balloon") plane.vy = Math.max(0, plane.vy);
   if (hit.type === "speed") plane.vx = Math.min(46, plane.vx + 10);
   if (hit.type === "lift") plane.vy = Math.min(20, Math.max(10, plane.vy + 9));
   if (hit.type === "rocket") {
-    plane.rocket = 1.25;
     plane.vy = Math.max(3, plane.vy);
   }
   if (hit.type === "updraft") {
-    plane.updraft = 1;
     plane.vy = Math.max(0, plane.vy);
   }
   return hit;
@@ -91,7 +103,7 @@ export function advance(p, dt) {
       p.vx *= 0.22 + 0.49 * glide;
       p.vy = impact > 4 ? Math.min(3.4, impact * (0.13 + 0.13 * glide)) : 0;
       p.touched = true;
-      p.rocket = p.updraft = 0;
+      for (const key of timed) p[key] = 0;
     }
   }
   const target = p.touched
@@ -130,11 +142,15 @@ export function extendGround(pads, x, random = Math.random) {
 }
 
 export function collectCoin(plane, pads) {
-  if (plane.y > 1.45) return false;
+  const magnetic = plane.magnet > 0;
+  if (!magnetic && plane.y > 1.45) return false;
   for (const pad of pads) {
     if (pad.x < plane.x || pad.x > plane.x + 28) continue;
     for (const coin of pad.coins) {
-      if (!coin.taken && Math.hypot(plane.x - coin.x, plane.y - 0.45) <= 1) {
+      if (
+        !coin.taken &&
+        Math.hypot(plane.x - coin.x, magnetic ? 0 : plane.y - 0.45) <= 1
+      ) {
         coin.taken = true;
         return true;
       }

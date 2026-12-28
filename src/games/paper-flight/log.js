@@ -3,6 +3,11 @@ export const powerUps = {
   lift: "Lift",
   rocket: "Rocket",
   updraft: "Updraft",
+  magnet: "Coin Magnet",
+  jet: "Jet Engine",
+  balloon: "Balloon",
+  portal: "Portal",
+  feather: "Featherweight",
   trampoline: "Trampoline",
   blast: "Blast pad",
 };

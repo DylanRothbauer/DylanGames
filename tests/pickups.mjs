@@ -34,7 +34,7 @@ for (let run = 0; run < 100; run++) {
   for (let tick = 0; tick < 120 * 90 && !plane.touched; tick++) {
     if (tick % 8 === 0) extendPickups(course, plane.x, plane.y, 40, 20);
     advance(plane, 1 / 120);
-    if (collect(plane, course.items) && plane.y > 25) hits++;
+    if (collect(plane, course.items, random) && plane.y > 25) hits++;
   }
   assert(plane.touched);
 }
@@ -56,3 +56,62 @@ for (const pad of pads) {
 }
 assert(pads.some((pad) => pad.coins.some((coin) => coin.x > 1000)));
 console.log("Ground coin spacing, low collection and duplicates passed");
+
+const glider = () => ({ x: 10, y: 100, vx: 15, vy: -5, pitch: 0 });
+function take(p, type) {
+  const item = { x: p.x, y: p.y, type };
+  assert.equal(
+    collect(p, [item], () => 0.5),
+    item,
+  );
+  assert.equal(collect(p, [item]), undefined);
+}
+const jumped = glider();
+take(jumped, "portal");
+assert.deepEqual(jumped, { ...glider(), x: 185 });
+for (const [roll, meters] of [
+  [0, 150],
+  [0.999999, 200],
+]) {
+  const p = glider();
+  collect(p, [{ ...p, type: "portal" }], () => roll);
+  assert.equal(p.x, 10 + meters);
+}
+const boosted = glider();
+take(boosted, "magnet");
+const gold = [{ x: 14, coins: [{ x: 10 }] }];
+assert(collectCoin(boosted, gold));
+assert(!collectCoin(boosted, gold));
+take(boosted, "jet");
+take(boosted, "balloon");
+for (let i = 0; i < 120; i++) advance(boosted, 1 / 120);
+assert(boosted.y > 100 && boosted.vx > 15);
+const light = glider(),
+  normal = glider();
+take(light, "feather");
+advance(light, 1 / 120);
+advance(normal, 1 / 120);
+assert(light.vy > normal.vy);
+for (const [type, seconds] of Object.entries({
+  jet: 3,
+  magnet: 5,
+  balloon: 2.5,
+  feather: 5,
+})) {
+  const p = glider();
+  take(p, type);
+  assert.equal(p[type], seconds);
+  for (let tick = 0; tick <= seconds * 120; tick++) {
+    p.y = 100;
+    advance(p, 1 / 120);
+  }
+  assert.equal(p[type], 0);
+  take(p, type);
+  Object.assign(p, { y: 0.01, vy: -10 });
+  advance(p, 1 / 120);
+  assert(p.touched);
+  assert.equal(p[type], 0);
+}
+console.log(
+  "Portal momentum, magnetic gold, stacked boosts, gravity and timer resets passed",
+);

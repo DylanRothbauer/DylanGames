@@ -1,4 +1,5 @@
 ﻿<script setup>
+import CommunityBadge from "./CommunityBadge.vue";
 import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
@@ -52,7 +53,12 @@ const groups = computed(() => {
       : incoming
         ? "Requests"
         : "Sent requests";
-    list[group].push({ ...row, incoming, name: row.names[incoming ? 0 : 1] });
+    list[group].push({
+      ...row,
+      incoming,
+      uid: row.members[incoming ? 0 : 1],
+      name: row.names[incoming ? 0 : 1],
+    });
   }
   return list;
 });
@@ -168,7 +174,12 @@ async function act(action, row) {
           <h2>{{ title }} ({{ rows.length }})</h2>
           <p v-if="!rows.length">Accepted friends will appear here.</p>
           <div v-for="row in rows" :key="row.id" class="person row">
-            <b>{{ row.name }}</b>
+            <CommunityBadge
+              v-if="row.accepted"
+              :uid="row.uid"
+              :name="row.name"
+              friend
+            /><b v-else>{{ row.name }}</b>
             <button
               v-if="!row.accepted && row.incoming"
               :disabled="working"
@@ -236,6 +247,7 @@ strong {
   gap: 9px;
   flex-wrap: wrap;
 }
+.person :deep(button),
 button,
 input {
   padding: 12px 16px;
@@ -243,6 +255,7 @@ input {
   font: 700 14px system-ui;
   border-radius: 14px;
 }
+.person :deep(button),
 button {
   background: #205bbb;
   color: white;
@@ -270,6 +283,7 @@ input {
   padding: 12px 0 0;
   margin-top: 12px;
 }
+.person :deep(.badge),
 b {
   margin-right: auto;
   overflow-wrap: anywhere;

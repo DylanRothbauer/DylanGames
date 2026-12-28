@@ -1,3 +1,7 @@
+import { badgeApi } from "../src/services/badges.js";
+import { developerUid } from "../src/services/roles.js";
+import { profile as profileCatalog } from "../src/profile.js";
+import { trails } from "../src/games/paper-flight/trails.js";
 import { shopApi, inventoryRef } from "../src/services/shop.js";
 import { sunset, planes } from "../src/games/paper-flight/plane.js";
 import { friendApi } from "../src/services/friends.js";
@@ -18,6 +22,7 @@ import {
   serverTimestamp,
 } from "firebase/firestore";
 import {
+  careerRef,
   walletRef,
   ensureProfile,
   syncBest,
@@ -28,7 +33,7 @@ import {
 } from "../src/services/playerData.js";
 
 const [host, port] = process.env.FIRESTORE_EMULATOR_HOST.split(":");
-const clients = ["alice", "bob", "guest"].map((name) => {
+const clients = ["alice", "bob", "guest", developerUid].map((name) => {
   const db = getFirestore(
     initializeApp({ projectId: "demo-dylangames" }, name),
   );
@@ -40,7 +45,7 @@ const clients = ["alice", "bob", "guest"].map((name) => {
   );
   return db;
 });
-const [alice, bob, guest] = clients;
+const [alice, bob, guest, developer] = clients;
 const game = "paper-flight";
 const denied = (promise) =>
   assert.rejects(promise, { code: "permission-denied" });
@@ -171,7 +176,7 @@ try {
     items = inventoryRef(alice, "alice", game);
   await assert.rejects(shop.buy("alice", game, sunset), /Insufficient/);
   await denied(setDoc(items, { owned: ["sunset"], equipped: "sunset" }));
-  await saveScore(alice, "alice", game, 40, 4);
+  await saveScore(alice, "alice", game, sunset.price * 2, sunset.price - 1);
   await denied(shop.buy("alice", game, { ...sunset, price: 1 }));
   await shop.buy("alice", game, sunset);
   await shop.buy("alice", game, sunset);
@@ -191,7 +196,9 @@ try {
     (await getDocFromServer(walletRef(alice, "alice"))).data().balance,
     4,
   );
-  await saveScore(alice, "alice", game, 400, 175);
+  const cost = (items) => items.reduce((total, item) => total + item.price, 0);
+  const planeCost = cost(planes.slice(1));
+  await saveScore(alice, "alice", game, planeCost * 2, planeCost);
   await denied(
     setDoc(items, { owned: ["sunset", "galaxy"], equipped: "galaxy" }),
   );
@@ -212,6 +219,136 @@ try {
     (await getDocFromServer(walletRef(alice, "alice"))).data().balance,
     4,
   );
+  await saveScore(alice, "alice", game, cost(trails) * 2, cost(trails));
+  await shop.equip("alice", game, "koi");
+  for (const t of trails) {
+    await denied(shop.buy("alice", game, { ...t, price: 1 }));
+    await shop.buy("alice", game, t);
+    const data = (await getDocFromServer(items)).data();
+    assert.equal(data.equipped, "koi");
+    assert.equal(data.trail, t.id);
+  }
+  await denied(shop.equip("alice", game, "koi", "trail"));
+  await denied(shop.equip("alice", game, "prism"));
+  await shop.equip("alice", game, "prism", "trail");
+  await shop.equip("alice", game, null, "trail");
+  assert.equal(
+    (await getDocFromServer(walletRef(alice, "alice"))).data().balance,
+    4,
+  );
+  const bobBudget = trails[0].price + sunset.price;
+  for (let left = bobBudget; left > 0; left -= 50)
+    await saveScore(bob, "bob", game, 100, Math.min(left, 50));
+  await shopApi(bob).buy("bob", game, trails[0]);
+  await shopApi(bob).buy("bob", game, sunset);
+  assert.equal(
+    (await getDocFromServer(inventoryRef(bob, "bob", game))).data().trail,
+    "embers",
+  );
+  const profileRef = inventoryRef(alice, "alice", "profile");
+  await denied(shop.equip("alice", "profile", "fox", "avatar"));
+  await denied(getDocFromServer(inventoryRef(bob, "alice", "profile")));
+  await saveScore(
+    alice,
+    "alice",
+    game,
+    2 * cost(profileCatalog.items),
+    cost(profileCatalog.items),
+  );
+  for (const item of profileCatalog.items) {
+    if (item.price) {
+      await denied(shop.buy("alice", "profile", { ...item, price: 1 }));
+      await shop.buy("alice", "profile", item);
+      await shop.buy("alice", "profile", item);
+    } else await shop.equip("alice", "profile", item.id, item.slot);
+    assert.equal(
+      (await getDocFromServer(profileRef)).data()[item.slot],
+      item.id,
+    );
+  }
+  await denied(shop.equip("alice", "profile", "fox", "border"));
+  await shop.equip("alice", "profile", null, "border");
+  assert.equal(
+    (await getDocFromServer(walletRef(alice, "alice"))).data().balance,
+    4,
+  );
+  const badges = badgeApi(developer);
+  const selection = (await getDocFromServer(profileRef)).data();
+  await badgeApi(alice).sync("alice", selection);
+  const card = (
+    await getDocFromServer(doc(guest, "playerCards", "alice"))
+  ).data();
+  assert.deepEqual(card, {
+    avatar: "dragon",
+    color: "violet",
+    title: "legend",
+    border: null,
+  });
+  await denied(
+    setDoc(doc(alice, "playerCards", "alice"), { ...card, admin: true }),
+  );
+  await denied(
+    setDoc(doc(alice, "playerCards", "alice"), { ...card, border: "aurora" }),
+  );
+  await denied(badgeApi(bob).setAdmin("bob", true));
+  await denied(badges.setAdmin("bob", true));
+  await denied(getDocFromServer(doc(guest, "playerCards", "bob")));
+  const devFriends = friendApi(developer);
+  const dc = await devFriends.code(developerUid, "Dev");
+  await devFriends.send(developerUid, dc, bc);
+  const [invite] = await readMine(b);
+  await denied(badges.setAdmin("bob", true));
+  await b.accept(invite.id);
+  await shopApi(bob).equip("bob", "profile", "rookie", "title");
+  await badgeApi(bob).sync("bob", { title: "rookie" });
+  assert.equal(
+    (await getDocFromServer(doc(developer, "playerCards", "bob"))).data().title,
+    "rookie",
+  );
+  await denied(getDocFromServer(doc(alice, "playerCards", "bob")));
+  await badges.setAdmin("bob", true);
+  assert.equal(
+    (await getDocFromServer(doc(bob, "adminLabels", "bob"))).data().admin,
+    true,
+  );
+  await denied(badgeApi(bob).setAdmin("alice", true));
+  await denied(badgeApi(bob).setAdmin("bob", false));
+  await badges.setAdmin("bob", false);
+  assert.equal(
+    (await getDocFromServer(doc(bob, "adminLabels", "bob"))).exists(),
+    false,
+  );
+  console.log("Player cards and developer-only labels passed");
+  const career = careerRef(bob, "bob");
+  const run = {
+    height: 21.5,
+    speed: 33.4,
+    airtime: 8.8,
+    angle: 35,
+    counts: { jet: 2, blast: 1 },
+  };
+  await saveScore(bob, "bob", game, 110.55, 2, run);
+  await Promise.all([
+    saveScore(bob, "bob", game, 12.357, 0, run),
+    saveScore(bob, "bob", game, 340.2, 3, { ...run, angle: 0, speed: 42 }),
+  ]);
+  const totals = (await getDocFromServer(career)).data();
+  assert.equal(totals.tracked, 3);
+  assert.equal(totals.coins, 5);
+  assert.equal(totals.pickups, 6);
+  assert.equal(totals.speed, 42);
+  assert.equal(totals.angles["35"].count, 2);
+  assert.deepEqual(
+    totals.history.map((p) => p.best),
+    [100, 110.55, 340.2],
+  );
+  assert(Math.abs(totals.distance - 463.107) < 0.00001);
+  await denied(getDocFromServer(careerRef(alice, "bob")));
+  await denied(getDocFromServer(careerRef(guest, "bob")));
+  await denied(setDoc(career, totals));
+  console.log("Career totals, history, concurrency and privacy passed");
+  console.log("Profile cosmetics passed");
+  console.log("Independent trail and plane checks passed");
   console.log("Shop ownership, price and wallet checks passed");
   console.log("Gold accumulation and wallet permissions passed");
   console.log(

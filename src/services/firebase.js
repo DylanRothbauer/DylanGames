@@ -1,3 +1,4 @@
+import { badgeApi } from "./badges.js";
 import { shopApi } from "./shop.js";
 import { friendApi } from "./friends.js";
 import { initializeApp } from "firebase/app";
@@ -17,6 +18,7 @@ import {
   limit,
 } from "firebase/firestore";
 import {
+  careerRef,
   walletRef,
   ensureProfile,
   scoreRef,
@@ -40,6 +42,7 @@ export function connect(config, changed) {
   const db = getFirestore(app);
   onAuthStateChanged(auth, changed);
   return {
+    badges: badgeApi(db),
     friends: friendApi(db),
     shop: shopApi(db),
     ensureProfile: (account) => ensureProfile(db, account),
@@ -86,6 +89,13 @@ export function connect(config, changed) {
         (snapshot) => receive(snapshot.data()?.balance ?? 0),
         fail,
       ),
-    save: (uid, id, value, coins) => saveScore(db, uid, id, value, coins),
+    watchCareer: (uid, receive, fail) =>
+      onSnapshot(
+        careerRef(db, uid),
+        (snap) => receive(snap.data() ?? {}),
+        fail,
+      ),
+    save: (uid, id, value, coins, log) =>
+      saveScore(db, uid, id, value, coins, log),
   };
 }

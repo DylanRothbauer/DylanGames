@@ -16,7 +16,9 @@
       <RouterLink class="rank-link" to="/shop">Shop</RouterLink>
     </nav>
     <div class="account">
-      <span v-if="user">{{ user.displayName || user.email }}</span>
+      <RouterLink v-if="user" class="rank-link" to="/profile" title="My profile"
+        ><PlayerBadge compact
+      /></RouterLink>
       <button :disabled="busy || !configured" @click="toggleAccount">
         {{ busy ? "Connecting..." : user ? "Sign out" : "Sign in with Google" }}
       </button>
@@ -70,6 +72,7 @@ const incoming = computed(
       (r) => !r.accepted && r.members[1] === user.value?.uid,
     ).length,
 );
+import PlayerBadge from "./PlayerBadge.vue";
 import RankingChoice from "./RankingChoice.vue";
 import { games } from "./games/index.js";
 import {

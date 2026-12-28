@@ -1,3 +1,4 @@
+import { addFlight } from "../games/paper-flight/career.js";
 import {
   increment,
   getDocFromServer,
@@ -28,7 +29,10 @@ export function walletRef(db, uid) {
   return doc(db, "users", uid, "wallet", "gold");
 }
 
-export async function saveScore(db, uid, id, value, coins = 0) {
+export function careerRef(db, uid) {
+  return doc(db, "users", uid, "statistics", "paper-flight");
+}
+export async function saveScore(db, uid, id, value, coins = 0, log) {
   const ref = scoreRef(db, uid, id);
   for (let attempt = 0; ; attempt++) {
     let plays;
@@ -37,6 +41,14 @@ export async function saveScore(db, uid, id, value, coins = 0) {
         const previous = (await transaction.get(ref)).data();
         plays = previous?.plays ?? 0;
         const best = Math.max(previous?.best ?? 0, value);
+        if (id === "paper-flight" && log) {
+          const career = careerRef(db, uid);
+          const totals = (await transaction.get(career)).data();
+          transaction.set(
+            career,
+            addFlight(totals, previous, value, coins, log),
+          );
+        }
         if (coins > 0)
           transaction.set(
             walletRef(db, uid),

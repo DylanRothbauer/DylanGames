@@ -26,6 +26,9 @@ export function friendApi(db) {
   const edge = (id) => doc(db, "friendships", id);
   return {
     async topRecord(game, ids) {
+      return (await this.records(game, ids))[0];
+    },
+    async records(game, ids) {
       // Read only published scores, in batches matching the public query limit.
       const batches = [];
       for (let i = 0; i < ids.length; i += 10) {
@@ -42,7 +45,7 @@ export function friendApi(db) {
       const pages = await Promise.all(batches);
       return pages
         .flatMap((page) => page.docs.map((d) => ({ uid: d.id, ...d.data() })))
-        .sort((a, b) => b.best - a.best)[0];
+        .sort((a, b) => b.best - a.best);
     },
     async code(uid, name) {
       const ref = doc(db, "users", uid, "settings", "friendCode");

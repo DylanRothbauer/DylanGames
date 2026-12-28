@@ -1,4 +1,5 @@
 ﻿<script setup>
+import FlightStats from "./games/paper-flight/FlightStats.vue";
 import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { games } from "./games/index.js";
@@ -6,6 +7,7 @@ import {
   user,
   client,
   inventory,
+  inventoryErrors,
   gold,
   message,
   toggleAccount,
@@ -14,29 +16,71 @@ import {
 } from "./services/scores.js";
 import { drawPlane } from "./games/paper-flight/plane.js";
 
-function preview(canvas, id) {
+import { drawTrail } from "./games/paper-flight/trails.js";
+import { profile, slots, defaults } from "./profile.js";
+import PlayerBadge from "./PlayerBadge.vue";
+const props = defineProps({ editing: Boolean });
+const category = ref("planes");
+function preview(canvas, item) {
   if (!canvas) return;
   const c = canvas.getContext("2d");
   c.setTransform(1, 0, 0, 1, 0, 0);
   c.clearRect(0, 0, canvas.width, canvas.height);
-  c.setTransform(5, 0, 0, 5, 355, 250);
+  if (item.slot === "trail") {
+    c.setTransform(3, 0, 0, 3, 580, 228);
+    const points = Array.from({ length: 80 }, (_, i) => ({
+      x: (i - 79) * 2.4,
+      y: Math.sin((79 - i) / 17) * 22 + (79 - i) * 0.58,
+      strength: i / 79,
+      seed: i,
+    }));
+    drawTrail(c, item.id, points, 1);
+    c.rotate(-0.42);
+    drawPlane(c, collection.value?.equipped);
+    return;
+  }
+  const scale = item.id === "stealth" ? 4.5 : 5;
+  c.setTransform(scale, 0, 0, scale, 355, 244);
   c.rotate(-Math.PI / 10);
-  drawPlane(c, id);
+  drawPlane(c, item.id);
 }
 const route = useRoute();
-const sections = games.filter((g) => g.items?.length);
-const game = computed(
-  () => sections.find((g) => g.id === route.params.gameId) ?? sections[0],
+const sections = [...games.filter((g) => g.items?.length), profile];
+const game = computed(() =>
+  props.editing
+    ? profile
+    : (sections.find((g) => g.id === route.params.gameId) ?? sections[0]),
 );
+const loadError = computed(() => inventoryErrors[game.value.id]);
 const collection = computed(() => inventory[game.value.id]);
 const pending = ref(false),
   confirming = ref(null),
   feedback = ref("");
-watch([user, game], () => {
+const isProfile = computed(() => game.value.id === "profile");
+const available = (item) =>
+  item.price === 0 || collection.value?.owned.includes(item.id);
+const items = computed(() =>
+  game.value.items.filter((item) =>
+    isProfile.value
+      ? item.slot === category.value && (!props.editing || available(item))
+      : (item.slot === "trail") === (category.value === "trails"),
+  ),
+);
+watch(
+  [game, () => route.query.slot],
+  () =>
+    (category.value = isProfile.value
+      ? Object.hasOwn(slots, route.query.slot)
+        ? route.query.slot
+        : "avatar"
+      : "planes"),
+  { immediate: true },
+);
+watch([user, game, category], () => {
   confirming.value = null;
   feedback.value = "";
 });
-async function change(item, buy) {
+async function change(item, buy, slot = item?.slot ?? "equipped") {
   const account = user.value,
     section = game.value;
   if (!account || pending.value) return;
@@ -45,15 +89,26 @@ async function change(item, buy) {
   try {
     if (buy) await client.value.shop.buy(account.uid, section.id, item);
     else
-      await client.value.shop.equip(account.uid, section.id, item?.id ?? null);
+      await client.value.shop.equip(
+        account.uid,
+        section.id,
+        item?.id ?? null,
+        slot,
+      );
     if (account === user.value && section === game.value)
       feedback.value = buy
         ? item.title + " unlocked and equipped."
-        : (item?.title ?? "Classic") + " equipped.";
-  } catch {
+        : (item?.title ??
+            defaults[slot] ??
+            (slot === "trail" ? "Wind trail" : "Classic")) + " equipped.";
+  } catch (error) {
     if (account === user.value)
       feedback.value =
-        "Could not update your cosmetics. Check your connection and balance, then try again.";
+        error.code === "permission-denied"
+          ? "Firestore denied this change. Your gold was not spent. Refresh and try again."
+          : error.message === "Insufficient gold"
+            ? "You need more gold to purchase this item."
+            : "Could not update your cosmetics. Check your connection and try again.";
   } finally {
     pending.value = false;
     confirming.value = null;
@@ -64,12 +119,18 @@ async function change(item, buy) {
   <main class="shop">
     <RouterLink to="/">&larr; All games</RouterLink>
     <header>
-      <h1>Shop</h1>
+      <h1>{{ editing ? "My profile" : "Shop" }}</h1>
       <strong v-if="user" class="price"
         >&#9733; {{ gold ?? "..." }} gold</strong
       >
     </header>
-    <nav aria-label="Shop by game">
+    <div v-if="editing && user" class="hero">
+      <PlayerBadge />
+      <RouterLink to="/shop/profile">Shop for profile items &rarr;</RouterLink>
+    </div>
+    <FlightStats v-if="editing && user" :key="user.uid" :uid="user.uid" />
+    <h2 v-if="editing && user">Customize profile</h2>
+    <nav v-if="!editing" aria-label="Shop sections">
       <RouterLink
         v-for="g in sections"
         :key="g.id"
@@ -77,86 +138,144 @@ async function change(item, buy) {
         :class="{ selected: g === game }"
         >{{ g.title }}</RouterLink
       >
+      <RouterLink v-if="isProfile && user" to="/profile"
+        >My profile &rarr;</RouterLink
+      >
     </nav>
     <div v-if="!user" class="login">
-      <p>Sign in to spend account gold. Guest coins stay on this device.</p>
+      <p v-if="editing">Sign in to customize your profile.</p>
+      <p v-else>
+        Sign in to spend account gold. Guest coins stay on this device.
+      </p>
       <button :disabled="busy || !configured" @click="toggleAccount">
         {{ busy ? "Connecting..." : "Sign in with Google" }}
       </button>
     </div>
-    <div class="catalog">
-      <section v-for="item in game.items" :key="item.id">
-        <div class="preview" :class="item.id">
-          <canvas
-            v-if="game.id === 'paper-flight'"
-            :ref="(el) => preview(el, item.id)"
-            width="800"
-            height="480"
-            role="img"
-            :aria-label="item.title + ' paper plane'"
-          ></canvas>
-          <img v-else :src="item.image" :alt="item.title" />
-        </div>
-        <article>
-          <small>{{ game.title }} &middot; {{ item.category }}</small>
-          <h2>{{ item.title }}</h2>
-          <p>{{ item.description }}</p>
-          <template v-if="!user">
-            <strong class="price">&#9733; {{ item.price }} gold</strong>
-          </template>
-          <p v-else-if="!collection || gold === null">
-            Loading your collection…
-          </p>
-          <template v-else-if="collection.owned.includes(item.id)">
-            <strong class="owned">{{
-              collection.equipped === item.id ? "Equipped" : "Owned"
-            }}</strong>
-            <button
-              v-if="collection.equipped === item.id"
-              :disabled="pending"
-              @click="change(null, false)"
-            >
-              Use Classic
-            </button>
-            <button v-else :disabled="pending" @click="change(item, false)">
-              Equip {{ item.title }}
-            </button>
-          </template>
-          <template v-else-if="confirming === item.id && gold >= item.price">
-            <p>
-              Spend {{ item.price }} gold and equip {{ item.title }}? You’ll
-              have {{ gold - item.price }} gold left.
+    <template v-if="!editing || user">
+      <div class="filters profile-tabs" v-if="isProfile">
+        <button
+          v-for="(label, key) in slots"
+          :key="key"
+          :aria-pressed="category === key"
+          @click="category = key"
+        >
+          {{ label }}
+        </button>
+      </div>
+      <div
+        class="filters"
+        v-else-if="game.items.some((i) => i.slot === 'trail')"
+      >
+        <button
+          :aria-pressed="category === 'planes'"
+          @click="category = 'planes'"
+        >
+          Planes
+        </button>
+        <button
+          :aria-pressed="category === 'trails'"
+          @click="category = 'trails'"
+        >
+          Flight trails
+        </button>
+      </div>
+      <p v-if="loadError || feedback || message" role="status">
+        {{ loadError || feedback || message }}
+      </p>
+      <div class="catalog">
+        <section v-for="item in items" :key="item.id">
+          <div class="preview" :class="[item.id, { identity: isProfile }]">
+            <PlayerBadge v-if="isProfile" :preview="item" />
+            <canvas
+              v-else-if="game.id === 'paper-flight'"
+              :ref="(el) => preview(el, item)"
+              width="800"
+              height="480"
+              role="img"
+              :aria-label="item.title + ' ' + item.category"
+            ></canvas>
+            <img v-else :src="item.image" :alt="item.title" />
+          </div>
+          <article>
+            <small>{{ game.title }} &middot; {{ item.category }}</small>
+            <h2>{{ item.title }}</h2>
+            <p v-if="item.description">{{ item.description }}</p>
+            <template v-if="!user || loadError">
+              <strong class="price"
+                >&#9733;
+                {{ item.price ? item.price + " gold" : "Free" }}</strong
+              >
+            </template>
+            <p v-else-if="!collection || gold === null">
+              Loading your collection…
             </p>
-            <button :disabled="pending" @click="change(item, true)">
-              {{ pending ? "Buying…" : "Confirm purchase" }}
-            </button>
-            <button
-              class="cancel"
-              :disabled="pending"
-              @click="confirming = null"
-            >
-              Cancel
-            </button>
-          </template>
-          <template v-else>
-            <button
-              :disabled="pending || gold < item.price"
-              @click="confirming = item.id"
-            >
-              Buy for {{ item.price }} gold
-            </button>
-            <p v-if="gold < item.price">
-              Collect {{ item.price - gold }} more gold to unlock
-              {{ item.title }}.
-            </p>
-          </template>
-        </article>
-      </section>
-    </div>
-    <p role="status">{{ feedback || message }}</p>
-    <RouterLink :to="'/games/' + game.id"
-      >Play {{ game.title }} &rarr;</RouterLink
-    >
+            <template v-else-if="available(item)">
+              <strong class="owned">{{
+                collection[item.slot ?? "equipped"] === item.id
+                  ? "Equipped"
+                  : item.price
+                    ? "Owned"
+                    : "Free"
+              }}</strong>
+              <button
+                v-if="collection[item.slot ?? 'equipped'] === item.id"
+                :disabled="pending"
+                @click="change(null, false, item.slot)"
+              >
+                {{
+                  isProfile
+                    ? "Use default (" + defaults[item.slot] + ")"
+                    : item.slot === "trail"
+                      ? "Use wind trail"
+                      : "Use Classic"
+                }}
+              </button>
+              <button v-else :disabled="pending" @click="change(item, false)">
+                Equip {{ item.title }}
+              </button>
+            </template>
+            <template v-else-if="confirming === item.id && gold >= item.price">
+              <p>
+                Spend {{ item.price }} gold and equip {{ item.title }}? You’ll
+                have {{ gold - item.price }} gold left.
+              </p>
+              <button :disabled="pending" @click="change(item, true)">
+                {{ pending ? "Buying…" : "Confirm purchase" }}
+              </button>
+              <button
+                class="cancel"
+                :disabled="pending"
+                @click="confirming = null"
+              >
+                Cancel
+              </button>
+            </template>
+            <template v-else>
+              <button
+                :disabled="pending || gold < item.price"
+                @click="confirming = item.id"
+              >
+                Buy for {{ item.price }} gold
+              </button>
+              <p v-if="gold < item.price">
+                Collect {{ item.price - gold }} more gold to unlock
+                {{ item.title }}.
+              </p>
+            </template>
+          </article>
+        </section>
+      </div>
+
+      <RouterLink
+        v-if="editing"
+        :to="{ path: '/shop/profile', query: { slot: category } }"
+        >Browse more {{ slots[category]?.toLowerCase() }} &rarr;</RouterLink
+      >
+      <RouterLink v-else-if="!isProfile" :to="'/games/' + game.id"
+        >Play {{ game.title }} &rarr;</RouterLink
+      >
+    </template>
+    <p v-else-if="message" role="status">{{ message }}</p>
   </main>
 </template>
 <style scoped>
@@ -249,6 +368,65 @@ section {
     ),
     linear-gradient(155deg, #7ccdfc, #dff6ff 68%, #ffe4c8);
 }
+.hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+  background: white;
+  padding: 24px;
+  border-radius: 24px;
+  box-shadow: 0 5px #dce6f3;
+}
+.preview.identity {
+  background: linear-gradient(135deg, #e3efff, #f9f6ff);
+  padding: 20px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.identity :deep(.badge) {
+  font-size: 21px;
+}
+.filters {
+  flex-wrap: wrap;
+  display: flex;
+  gap: 6px;
+  margin-top: 18px;
+  padding: 5px;
+  border-radius: 17px;
+  background: #dde9f8;
+  width: fit-content;
+}
+.filters button {
+  width: auto;
+  background: transparent;
+  color: #355378;
+  padding: 10px 18px;
+}
+.filters button[aria-pressed="true"] {
+  background: white;
+  color: #205bbb;
+  box-shadow: 0 2px 6px #13356419;
+}
+.preview.embers {
+  background: linear-gradient(150deg, #371540, #ba423c);
+}
+.preview.bubbles {
+  background: linear-gradient(140deg, #185687, #48b6cb);
+}
+.preview.prism,
+.preview.stardust {
+  background: linear-gradient(145deg, #130c3d, #3b467e);
+}
+.preview.racer {
+  background: linear-gradient(140deg, #e2eafa, #b5cae7);
+}
+.preview.koi {
+  background: linear-gradient(135deg, #368582, #a2e9da);
+}
+.preview.gilded {
+  background: linear-gradient(120deg, #141832, #4d4766);
+}
 .preview.storm {
   background: linear-gradient(145deg, #314469, #79d7e8 60%, #c8fffa);
 }
@@ -274,6 +452,9 @@ article {
 }
 article p:first-of-type {
   flex: 1;
+}
+article button:first-of-type {
+  margin-top: auto;
 }
 small {
   text-transform: uppercase;
@@ -324,6 +505,16 @@ button:enabled:hover {
   canvas,
   img {
     max-height: 195px;
+  }
+}
+@media (max-width: 560px) {
+  .profile-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+  .profile-tabs button {
+    padding: 10px 4px;
   }
 }
 </style>
