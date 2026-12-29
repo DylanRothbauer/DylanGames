@@ -30,8 +30,8 @@ let log,
   trailSeed = 0;
 const showingLog = ref(false),
   altitude = ref(0);
-const surface = ref(),
-  controls = ref();
+const surface = ref();
+let observer;
 const angle = ref(30),
   power = ref(1),
   mode = ref("angle");
@@ -242,11 +242,12 @@ onMounted(() => {
   canvas = surface.value;
   c = canvas.getContext("2d");
   reset();
-  window.addEventListener("resize", resize);
+  observer = new ResizeObserver(resize);
+  observer.observe(canvas);
 });
 onUnmounted(() => {
   cancelAnimationFrame(animation);
-  window.removeEventListener("resize", resize);
+  observer.disconnect();
 });
 
 function dot(x, y, r, color) {
@@ -585,7 +586,7 @@ function drawAimArrow() {
 }
 
 function drawHeight(g) {
-  const top = Math.min(115, h * 0.28);
+  const top = 24;
   const bottom = Math.min(g, h - 16);
   const marker = g - plane.y * scale;
   c.save();
@@ -764,7 +765,7 @@ function drawPortal(x, y, t) {
 function draw() {
   const shownX = visibleDistance();
   const cam = Math.max(0, shownX * scale - w * 0.36),
-    origin = w * 0.19 - cam;
+    origin = Math.max(98, w * 0.19) - cam;
   const g = Math.max(
     ground,
     plane.y * scale + Math.max(h * 0.32, Math.min(h * 0.46, 190)),
@@ -948,55 +949,62 @@ function draw() {
   }
 }
 function resize() {
-  w = innerWidth;
-  h = innerHeight;
+  w = canvas.clientWidth;
+  h = canvas.clientHeight;
+  if (!w || !h) return;
   canvas.width = w * devicePixelRatio;
   canvas.height = h * devicePixelRatio;
   c.scale(devicePixelRatio, devicePixelRatio);
-  ground = Math.min(h * 0.68, controls.value.getBoundingClientRect().top - 42);
+  ground = Math.min(h * 0.82, h - 38);
   scale = Math.min(35, w / 22, ground / 10);
   extendPickups(pickups, visibleDistance(), plane.y, w / scale, h / scale);
   draw();
 }
 </script>
 <template>
-  <div
-    class="game"
-    :class="{ aiming, night: altitude > zoneHeight * 2.3 }"
-    @click="aiming && toggle()"
-  >
-    <RouterLink @click.stop class="back" to="/">&larr; All games</RouterLink>
-    <canvas ref="surface" aria-hidden="true"></canvas>
+  <main>
+    <nav>
+      <RouterLink class="back" to="/">&larr; All games</RouterLink>
+      <RouterLink to="/leaderboard/paper-flight">Top 10</RouterLink>
+      <span>Best {{ best.toFixed(1) }} m</span>
+    </nav>
     <header>
-      <h1>
-        <svg viewBox="0 0 32 32">
-          <path fill="white" d="M2 13 30 3 20 29 14 20 8 24 9 17Z" />
-          <path d="M9 17 30 3 14 20M8 24l6-4" /></svg
-        >Paper Flight
-      </h1>
-      <aside>
-        <svg viewBox="0 0 24 24">
-          <path
-            d="M6 3h12v5q0 7-6 8-6-1-6-8ZM6 5H2q0 7 5 7M18 5h4q0 7-5 7M12 16v5m-4 0h8"
-          /></svg
-        >Best <b>{{ best.toFixed(1) }}</b> m
-      </aside>
-      <div
-        class="gold"
-        title="Gold collected this flight"
-        aria-label="Gold collected this flight"
-      >
-        <i>&#9733;</i> {{ coins }}
+      <h1>Paper Flight</h1>
+      <div class="distance">
+        <small>{{ altitude >= zoneHeight ? zone(altitude) : status }}</small
+        ><b>{{ distance.toFixed(1) }} m</b>
       </div>
     </header>
-    <main>
-      <div>
-        <small>{{
-          altitude >= zoneHeight ? zone(altitude) : status
-        }}</small><strong>{{ distance.toFixed(1) }}</strong
-        ><span>m</span>
-      </div>
-    </main>
+    <div class="game">
+      <canvas
+        ref="surface"
+        aria-hidden="true"
+        :class="{ aiming }"
+        @click="aiming && toggle()"
+      ></canvas>
+      <section>
+        <span class="gold" title="Gold collected this flight"
+          >&#9733; {{ coins }} gold</span
+        >
+        <button
+          v-if="mode === 'landed'"
+          class="reopen"
+          @click="showingLog = true"
+        >
+          Flight Log
+        </button>
+        <button
+          :class="{ perfect: mode === 'power' && power === 100 }"
+          @click="toggle"
+        >
+          {{ mode === "power" && power === 100 ? "MAX!" : actions[mode] }}
+        </button>
+      </section>
+    </div>
+    <p>
+      Tap the sky to lock your angle, then tap again to launch. Time the second
+      tap for maximum power and an extra boost.
+    </p>
     <FlightLog
       v-if="showingLog"
       :log="log"
@@ -1008,221 +1016,165 @@ function resize() {
       @again="reset"
       @dismiss="showingLog = false"
     />
-    <section ref="controls">
-      <button
-        v-if="mode === 'landed'"
-        class="reopen"
-        @click.stop="showingLog = true"
-      >
-        Flight Log
-      </button>
-      <button
-        :class="{ perfect: mode === 'power' && power === 100 }"
-        @click.stop="toggle"
-      >
-        <svg viewBox="0 0 24 24">
-          <path d="M2 10 22 2 14 22 10 14ZM10 14 22 2" /></svg
-        ><span>{{
-          mode === "power" && power === 100 ? "MAX!" : actions[mode]
-        }}</span>
-      </button>
-    </section>
-  </div>
+  </main>
 </template>
 <style scoped>
-.game {
-  position: fixed;
-  inset: 0;
-  overflow: hidden;
+main {
+  width: min(900px, 94%);
+  margin: clamp(12px, 4vh, 48px) auto;
+  color: #163450;
 }
-.back {
-  position: absolute;
-  z-index: 1;
-  left: 5%;
-  top: calc(4% + 55px);
-  color: #183656;
-  text-decoration: none;
-  font-size: 14px;
-}
-
-* {
-  box-sizing: border-box;
-}
-
-canvas {
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
+nav,
 header,
 section {
-  position: absolute;
   display: flex;
   align-items: center;
-}
-header {
-  top: 4%;
-  left: 5%;
-  right: 5%;
   justify-content: space-between;
+  gap: 10px;
+}
+a {
+  color: #1556ab;
+  text-decoration: none;
+}
+nav span,
+.gold {
+  background: #ffe8a4;
+  color: #76450b;
+  padding: 7px 14px;
+  border-radius: 24px;
 }
 h1 {
-  font-size: clamp(21px, 3vw, 36px);
-  letter-spacing: -0.06em;
-  margin: 0;
-  font-weight: 900;
-  font-style: italic;
+  font-size: clamp(25px, 6vw, 46px);
+  letter-spacing: -0.05em;
+  margin: 16px 0;
+  font-weight: 950;
 }
-svg {
-  width: 1.3em;
-  height: 1.3em;
-  vertical-align: middle;
-  margin-right: 0.45em;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linejoin: round;
-  stroke-linecap: round;
-}
-h1 svg {
-  margin-right: 0.25em;
-}
-.gold {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 8px);
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  background: #fff8df;
-  color: #784900;
-  padding: 5px 12px;
-  border-radius: 30px;
-  font-weight: 850;
-}
-.gold i {
-  font-style: normal;
-  border-radius: 50%;
-  background: #ffbf17;
-  color: #fff8b8;
-  border: 2px solid #cd8208;
-  box-shadow: inset 0 0 0 2px #ffdf59;
-  line-height: 21px;
-  text-align: center;
-  width: 25px;
-  height: 25px;
-}
-aside {
-  background: #ffffffcf;
-  padding: 12px 19px;
-  border-radius: 40px;
-  font-weight: 800;
-}
-aside svg {
-  color: #d68913;
-  fill: #ffdc61;
-}
-main {
-  position: absolute;
-  top: max(14%, 98px);
-  display: flex;
-  justify-content: center;
-
+.distance {
+  text-align: right;
   font-variant-numeric: tabular-nums;
-  width: 100%;
-  text-align: center;
 }
 small {
   display: block;
+  font-size: 11px;
+  font-weight: 850;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
-  letter-spacing: 0.19em;
-  font-size: 12px;
-  font-weight: 800;
 }
-strong {
-  font-size: clamp(28px, 4vw, 54px);
-  letter-spacing: -0.06em;
+b {
+  font-size: clamp(21px, 4vw, 32px);
   line-height: 1.15;
 }
-main span {
-  font-size: 26px;
-  margin-left: 6px;
+.game {
+  border-radius: 22px;
+  overflow: hidden;
+  box-shadow: 0 6px #ccdfeb;
+  user-select: none;
+  touch-action: manipulation;
+}
+canvas {
+  display: block;
+  width: 100%;
+  height: clamp(310px, 48vw, 460px);
+}
+.aiming,
+button {
+  cursor: pointer;
 }
 section {
-  bottom: 5%;
-  left: 50%;
-  transform: translateX(-50%);
+  padding: 14px 5%;
+  background: #0b3642;
+  font-size: clamp(16px, 3vw, 22px);
+  font-weight: 850;
 }
-.aiming {
-  cursor: pointer;
+.gold {
+  font-size: 16px;
+  margin-right: auto;
+  white-space: nowrap;
 }
 button {
-  width: 195px;
-  background: #ff693e;
-  color: white;
-  border: none;
-  padding: 17px 10px;
+  border: 0;
+  background: #ffcb44;
+  color: #452900;
+  box-shadow: 0 4px #cc7915;
+  padding: 10px 6%;
   border-radius: 16px;
-  font: 800 20px system-ui;
-  box-shadow: 0 5px #d94826;
-  cursor: pointer;
-}
-button:hover {
-  background: #f65b32;
-}
-button.perfect {
-  background: #ffbe23;
-  color: #432800;
-  box-shadow:
-    0 5px #d98700,
-    0 0 24px #ffdf5d;
+  font: inherit;
+  white-space: nowrap;
+  touch-action: manipulation;
 }
 button:active {
-  transform: translateY(3px);
-  box-shadow: 0 2px #d94826;
+  transform: translateY(2px);
 }
-@media (max-width: 680px) {
-  button {
-    width: 175px;
-    padding: 10px;
-    font-size: 17px;
-  }
-  aside {
-    font-size: 13px;
-    padding: 9px;
-  }
-}
-@media (max-height: 550px) {
-  button {
-    width: 135px;
-    padding: 10px;
-    font-size: 14px;
-  }
-  main {
-    top: 4%;
-  }
-  strong {
-    font-size: 30px;
-  }
-  header {
-    top: 3%;
-  }
-  aside {
-    font-size: 12px;
-  }
+.perfect {
+  background: #fff588;
+  box-shadow: 0 0 20px #ffc727;
 }
 .reopen {
-  position: absolute;
-  bottom: calc(100% + 12px);
-  background: #fff;
+  background: white;
   color: #183656;
   box-shadow: 0 4px #bdd4ea;
 }
-.night h1,
-.night main,
-.night .back {
-  color: white;
-  text-shadow: 0 1px 6px #131839;
+p {
+  margin-top: 24px;
+  line-height: 1.65;
+  font-weight: 500;
+  color: #45607b;
+}
+@media (max-width: 500px) {
+  nav,
+  .gold {
+    font-size: 14px;
+  }
+  nav span,
+  .gold {
+    padding: 6px 9px;
+  }
+  section {
+    gap: 6px;
+    padding: 12px 3%;
+  }
+  button {
+    padding: 10px 12px;
+    font-size: 15px;
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  main {
+    width: min(94%, 140vh);
+    margin: 4px auto;
+  }
+  nav {
+    height: 40px;
+  }
+  header {
+    position: absolute;
+    top: 6px;
+    right: 5%;
+  }
+  .distance {
+    font-size: 12px;
+  }
+  .distance b {
+    font-size: 18px;
+  }
+  h1,
+  nav span,
+  p {
+    display: none;
+  }
+  nav {
+    justify-content: flex-start;
+    gap: 24px;
+  }
+  canvas {
+    height: calc(100dvh - 110px);
+  }
+  section {
+    padding: 7px 4%;
+    font-size: 16px;
+  }
+  button {
+    padding: 6px 5%;
+  }
 }
 </style>
