@@ -29,8 +29,8 @@ export function walletRef(db, uid) {
   return doc(db, "users", uid, "wallet", "gold");
 }
 
-export function careerRef(db, uid) {
-  return doc(db, "users", uid, "statistics", "paper-flight");
+export function careerRef(db, uid, game = "paper-flight") {
+  return doc(db, "users", uid, "statistics", game);
 }
 export async function saveScore(db, uid, id, value, coins = 0, log) {
   const ref = scoreRef(db, uid, id);
@@ -48,6 +48,21 @@ export async function saveScore(db, uid, id, value, coins = 0, log) {
             career,
             addFlight(totals, previous, value, coins, log),
           );
+        }
+        if (id === "wicket-rush" && log) {
+          const career = careerRef(db, uid, id);
+          const old = (await transaction.get(career)).data() ?? {};
+          transaction.set(career, {
+            game: plays + 1,
+            tracked: (old.tracked ?? 0) + 1,
+            points: (old.points ?? 0) + value,
+            shots: (old.shots ?? 0) + log.shots,
+            streak: Math.max(old.streak ?? 0, log.shots - 1),
+            recent: [
+              ...(old.recent ?? []).slice(-9),
+              { game: plays + 1, score: value },
+            ],
+          });
         }
         if (coins > 0)
           transaction.set(

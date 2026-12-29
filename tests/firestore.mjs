@@ -1,3 +1,4 @@
+import { gear } from "../src/games/wicket-rush/gear.js";
 import { badgeApi } from "../src/services/badges.js";
 import { developerUid } from "../src/services/roles.js";
 import { profile as profileCatalog } from "../src/profile.js";
@@ -279,9 +280,9 @@ try {
     await getDocFromServer(doc(guest, "playerCards", "alice"))
   ).data();
   assert.deepEqual(card, {
-    avatar: "dragon",
-    color: "violet",
-    title: "legend",
+    avatar: "tiger",
+    color: "orchid",
+    title: "champion",
     border: null,
   });
   await denied(
@@ -347,6 +348,105 @@ try {
   await denied(getDocFromServer(careerRef(guest, "bob")));
   await denied(setDoc(career, totals));
   console.log("Career totals, history, concurrency and privacy passed");
+  const wicket = "wicket-rush";
+  const wicketTop = query(
+    collection(guest, "leaderboards", wicket, "entries"),
+    orderBy("best", "desc"),
+    limit(10),
+  );
+  await saveScore(bob, "bob", wicket, 17);
+  await syncBest(bob, "bob", wicket, "Bob D.");
+  assert.equal((await getDocsFromServer(wicketTop)).size, 0);
+  await setChoice(bob, "bob", true);
+  await syncBest(bob, "bob", wicket, "Bob D.");
+  await saveScore(bob, "bob", wicket, 20);
+  await syncBest(bob, "bob", wicket, "Bob D.");
+  await saveScore(bob, "bob", wicket, 0);
+  await syncBest(bob, "bob", wicket, "Bob D.");
+  assert.deepEqual(
+    (await getDocsFromServer(wicketTop)).docs.map((d) => d.data()),
+    [{ name: "Bob D.", best: 20 }],
+  );
+  assert.equal(
+    (await getDocFromServer(scoreRef(bob, "bob", wicket))).data().plays,
+    3,
+  );
+  assert.equal(
+    (await getDocFromServer(doc(guest, "playerCards", "bob"))).data().title,
+    "rookie",
+  );
+  await denied(saveScore(bob, "bob", wicket, 30.5));
+  await denied(saveScore(bob, "bob", wicket, 35, 1));
+  await denied(getDocFromServer(scoreRef(alice, "bob", wicket)));
+  await denied(
+    getDocsFromServer(
+      query(collection(guest, "leaderboards", wicket, "entries"), limit(11)),
+    ),
+  );
+  await denied(
+    getDocsFromServer(
+      query(collection(guest, "leaderboards", "unknown", "entries"), limit(10)),
+    ),
+  );
+  const batting = careerRef(bob, "bob", wicket);
+  await saveScore(bob, "bob", wicket, 0, 0, { shots: 1 });
+  await saveScore(bob, "bob", wicket, 16, 0, { shots: 4 });
+  assert.deepEqual((await getDocFromServer(batting)).data(), {
+    tracked: 2,
+    game: 5,
+    points: 16,
+    shots: 5,
+    streak: 3,
+    recent: [
+      { game: 4, score: 0 },
+      { game: 5, score: 16 },
+    ],
+  });
+  await denied(saveScore(bob, "bob", wicket, 10, 0, { shots: 2 }));
+  await denied(getDocFromServer(careerRef(alice, "bob", wicket)));
+  await denied(getDocFromServer(careerRef(guest, "bob", wicket)));
+  await denied(setDoc(batting, { points: 100 }));
+  for (let i = 0; i < 9; i++)
+    await saveScore(bob, "bob", wicket, i, 0, { shots: 2 });
+  const battingData = (await getDocFromServer(batting)).data();
+  assert.equal(battingData.recent.length, 10);
+  assert.equal(battingData.recent[0].game, 5);
+  assert.equal(battingData.streak, 3);
+  const gearRef = inventoryRef(bob, "bob", wicket);
+  const store = shopApi(bob);
+  const balance = async () =>
+    (await getDocFromServer(walletRef(bob, "bob"))).data().balance;
+  const initial = await balance();
+  await denied(saveScore(bob, "bob", wicket, 0, 3, { shots: 1 }));
+  await denied(saveScore(bob, "bob", wicket, 7, 5, { shots: 2 }));
+  await saveScore(bob, "bob", wicket, 0, 2, { shots: 1 });
+  await saveScore(bob, "bob", wicket, 7, 4, { shots: 2 });
+  assert.equal(await balance(), initial + 6);
+  await saveScore(bob, "bob", game, 2 * cost(gear), cost(gear));
+  await denied(setDoc(gearRef, { owned: ["bolt"], bat: "bolt" }));
+  for (const item of gear) {
+    await denied(store.buy("bob", wicket, { ...item, price: 1 }));
+    await store.buy("bob", wicket, item);
+    await store.buy("bob", wicket, item);
+    assert.equal((await getDocFromServer(gearRef)).data()[item.slot], item.id);
+  }
+  assert.equal(await balance(), initial + 6);
+  await denied(store.equip("bob", wicket, "lime", "bat"));
+  await denied(store.equip("bob", wicket, "bolt", "ball"));
+  await denied(getDocFromServer(inventoryRef(alice, "bob", wicket)));
+  await denied(store.equip("bob", wicket, "cove", "ball"));
+  await denied(store.equip("bob", wicket, "bolt", "scenery"));
+  await store.equip("bob", wicket, "polar", "scenery");
+  const equipped = (await getDocFromServer(gearRef)).data();
+  assert.equal(equipped.scenery, "polar");
+  assert.equal(equipped.ball, "nova");
+  assert.equal(equipped.bat, "royal");
+  await store.equip("bob", wicket, null, "scenery");
+  assert.equal((await getDocFromServer(gearRef)).data().scenery, null);
+  await store.equip("bob", wicket, null, "ball");
+  assert.equal((await getDocFromServer(gearRef)).data().bat, "royal");
+  console.log("Wicket Rush gold and equipment passed");
+  console.log("Wicket Rush scores, privacy, opt-in and top 10 passed");
   console.log("Profile cosmetics passed");
   console.log("Independent trail and plane checks passed");
   console.log("Shop ownership, price and wallet checks passed");

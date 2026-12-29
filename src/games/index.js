@@ -1,3 +1,5 @@
+import { gear } from "./wicket-rush/gear.js";
+import Pitch from "./wicket-rush/Pitch.vue";
 import { trails } from "./paper-flight/trails.js";
 import { planes } from "./paper-flight/plane.js";
 import cover from "./paper-flight/cover.svg";
@@ -5,11 +7,22 @@ export const games = [
   {
     id: "paper-flight",
     title: "Paper Flight",
-    description:
-      "Click to lock the angle, then click again to launch at peak power.",
+    description: "Catch boosts and glide as far as you can.",
+    playLabel: "flight",
     cover,
     items: [...planes, ...trails],
     formatScore: (value) => value.toFixed(1) + " m",
     load: () => import("./paper-flight/PaperFlight.vue"),
   },
+  {
+    id: "wicket-rush",
+    title: "Wicket Rush",
+    description: "Time your swing to stop on a number and avoid OUT.",
+    preview: Pitch,
+    items: gear,
+    playLabel: "game",
+    formatScore: (value) => String(value),
+    load: () => import("./wicket-rush/WicketRush.vue"),
+  },
 ];
+export const rankedGames = games.filter((game) => !game.localOnly);

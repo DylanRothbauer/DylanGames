@@ -27,7 +27,7 @@ import {
   setChoice,
   syncBest,
 } from "./playerData.js";
-import { games } from "../games/index.js";
+import { rankedGames as games } from "../games/index.js";
 
 export function connect(config, changed) {
   const app = initializeApp(config);
@@ -89,9 +89,9 @@ export function connect(config, changed) {
         (snapshot) => receive(snapshot.data()?.balance ?? 0),
         fail,
       ),
-    watchCareer: (uid, receive, fail) =>
+    watchCareer: (uid, receive, fail, game) =>
       onSnapshot(
-        careerRef(db, uid),
+        careerRef(db, uid, game),
         (snap) => receive(snap.data() ?? {}),
         fail,
       ),

@@ -1,4 +1,8 @@
 ﻿<script setup>
+import Pitch from "./games/wicket-rush/Pitch.vue";
+import Equipment from "./games/wicket-rush/Equipment.vue";
+import WicketStats from "./games/wicket-rush/WicketStats.vue";
+const statsGame = ref("paper-flight");
 import FlightStats from "./games/paper-flight/FlightStats.vue";
 import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
@@ -57,23 +61,29 @@ const pending = ref(false),
   confirming = ref(null),
   feedback = ref("");
 const isProfile = computed(() => game.value.id === "profile");
+const categories = computed(() =>
+  isProfile.value
+    ? slots
+    : game.value.id === "wicket-rush"
+      ? { bat: "Bats", ball: "Balls", scenery: "Scenery" }
+      : { equipped: "Planes", trail: "Flight trails" },
+);
 const available = (item) =>
   item.price === 0 || collection.value?.owned.includes(item.id);
 const items = computed(() =>
-  game.value.items.filter((item) =>
-    isProfile.value
-      ? item.slot === category.value && (!props.editing || available(item))
-      : (item.slot === "trail") === (category.value === "trails"),
+  game.value.items.filter(
+    (item) =>
+      (item.slot ?? "equipped") === category.value &&
+      (!props.editing || available(item)),
   ),
 );
 watch(
-  [game, () => route.query.slot],
-  () =>
-    (category.value = isProfile.value
-      ? Object.hasOwn(slots, route.query.slot)
-        ? route.query.slot
-        : "avatar"
-      : "planes"),
+  [categories, () => route.query.slot],
+  () => {
+    category.value = Object.hasOwn(categories.value, route.query.slot)
+      ? route.query.slot
+      : Object.keys(categories.value)[0];
+  },
   { immediate: true },
 );
 watch([user, game, category], () => {
@@ -128,7 +138,25 @@ async function change(item, buy, slot = item?.slot ?? "equipped") {
       <PlayerBadge />
       <RouterLink to="/shop/profile">Shop for profile items &rarr;</RouterLink>
     </div>
-    <FlightStats v-if="editing && user" :key="user.uid" :uid="user.uid" />
+    <template v-if="editing && user">
+      <h2>Player statistics</h2>
+      <div class="filters" role="group" aria-label="Game statistics">
+        <button
+          v-for="game in games"
+          :key="game.id"
+          :aria-pressed="statsGame === game.id"
+          @click="statsGame = game.id"
+        >
+          {{ game.title }}
+        </button>
+      </div>
+      <FlightStats
+        v-if="statsGame === 'paper-flight'"
+        :key="user.uid"
+        :uid="user.uid"
+      />
+      <WicketStats v-else :key="user.uid" :uid="user.uid" />
+    </template>
     <h2 v-if="editing && user">Customize profile</h2>
     <nav v-if="!editing" aria-label="Shop sections">
       <RouterLink
@@ -152,31 +180,14 @@ async function change(item, buy, slot = item?.slot ?? "equipped") {
       </button>
     </div>
     <template v-if="!editing || user">
-      <div class="filters profile-tabs" v-if="isProfile">
+      <div class="filters" :class="{ 'profile-tabs': isProfile }">
         <button
-          v-for="(label, key) in slots"
+          v-for="(label, key) in categories"
           :key="key"
           :aria-pressed="category === key"
           @click="category = key"
         >
           {{ label }}
-        </button>
-      </div>
-      <div
-        class="filters"
-        v-else-if="game.items.some((i) => i.slot === 'trail')"
-      >
-        <button
-          :aria-pressed="category === 'planes'"
-          @click="category = 'planes'"
-        >
-          Planes
-        </button>
-        <button
-          :aria-pressed="category === 'trails'"
-          @click="category = 'trails'"
-        >
-          Flight trails
         </button>
       </div>
       <p v-if="loadError || feedback || message" role="status">
@@ -194,6 +205,38 @@ async function change(item, buy, slot = item?.slot ?? "equipped") {
               role="img"
               :aria-label="item.title + ' ' + item.category"
             ></canvas>
+            <Pitch
+              v-else-if="item.slot === 'scenery'"
+              :equipment="{ ...collection, scenery: item.id }"
+              :marked="[3]"
+              role="img"
+              aria-hidden="false"
+              :aria-label="item.title"
+            />
+            <svg
+              v-else-if="game.id === 'wicket-rush'"
+              class="gear"
+              viewBox="0 0 240 144"
+              role="img"
+              :aria-label="item.title"
+            >
+              <ellipse
+                cx="120"
+                cy="126"
+                :rx="item.slot === 'bat' ? 58 : 33"
+                ry="5"
+                fill="#16416c25"
+              />
+              <Equipment
+                :kind="item.slot"
+                :design="item.id"
+                :transform="
+                  item.slot === 'bat'
+                    ? 'translate(73 41) rotate(-55)'
+                    : 'translate(120 68) scale(3.4)'
+                "
+              />
+            </svg>
             <img v-else :src="item.image" :alt="item.title" />
           </div>
           <article>
@@ -227,7 +270,9 @@ async function change(item, buy, slot = item?.slot ?? "equipped") {
                     ? "Use default (" + defaults[item.slot] + ")"
                     : item.slot === "trail"
                       ? "Use wind trail"
-                      : "Use Classic"
+                      : item.slot === "scenery"
+                        ? "Use Classic Stadium"
+                        : "Use Classic"
                 }}
               </button>
               <button v-else :disabled="pending" @click="change(item, false)">
@@ -384,6 +429,9 @@ section {
   padding: 20px;
   grid-template-columns: minmax(0, 1fr);
 }
+.identity :deep(.ring) {
+  width: clamp(78px, 12vw, 104px);
+}
 .identity :deep(.badge) {
   font-size: 21px;
 }
@@ -407,6 +455,14 @@ section {
   background: white;
   color: #205bbb;
   box-shadow: 0 2px 6px #13356419;
+}
+.preview:has(.pitch) {
+  min-height: 0;
+}
+.gear {
+  width: 100%;
+  display: block;
+  filter: drop-shadow(1px 6px 4px #1b39532b);
 }
 .preview.embers {
   background: linear-gradient(150deg, #371540, #ba423c);

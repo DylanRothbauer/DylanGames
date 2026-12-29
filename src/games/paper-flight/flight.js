@@ -122,10 +122,9 @@ export function extendGround(pads, x, random = Math.random) {
     // Reserve space around each pad and the launch flag.
     const start = pads.length ? pads.at(-1).x + 3.5 : 2.5;
     const end = next - 3.5;
-    const count = Math.min(
-      1 + Math.floor(random() * 3),
-      1 + Math.floor((end - start) / 2),
-    );
+    // Keep one opening coin. Later gaps average one coin, with occasional pairs.
+    const roll = random();
+    const count = pads.length ? Math.round(roll * 2) : 1;
     const first = start + random() * (end - start - 2 * (count - 1));
     const coins = Array.from({ length: count }, (_, i) => ({
       x: first + i * 2,

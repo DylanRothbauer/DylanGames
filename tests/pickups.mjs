@@ -49,12 +49,18 @@ assert.equal(collectCoin({ x: firstCoin.x, y: 0 }, pads), true);
 assert.equal(collectCoin({ x: firstCoin.x, y: 0 }, pads), false);
 extendGround(pads, 1000, random);
 for (const pad of pads) {
-  assert(pad.coins.length >= 1 && pad.coins.length <= 3);
+  assert(pad.coins.length <= 2);
   for (const coin of pad.coins) {
     assert(pads.every((other) => Math.abs(other.x - coin.x) >= 3.49));
   }
 }
 assert(pads.some((pad) => pad.coins.some((coin) => coin.x > 1000)));
+const coursePads = [];
+extendGround(coursePads, 21000, random);
+const density = coursePads.flatMap((pad) => pad.coins).length / coursePads.length;
+assert(density > 0.9 && density < 1.1);
+assert(coursePads.some((pad) => !pad.coins.length));
+assert(coursePads.some((pad) => pad.coins.length === 2));
 console.log("Ground coin spacing, low collection and duplicates passed");
 
 const glider = () => ({ x: 10, y: 100, vx: 15, vy: -5, pitch: 0 });

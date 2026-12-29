@@ -7,7 +7,7 @@
         <circle cx="26" cy="23" r="2.6" />
         <circle cx="31" cy="16" r="2.6" />
       </g></svg
-    >Dylan Games
+    >GamesbyDylan
     <nav class="library-nav" aria-label="Community and shop">
       <RouterLink class="rank-link" to="/leaderboard">Leaderboard</RouterLink>
       <RouterLink class="rank-link" to="/friends"
@@ -28,7 +28,6 @@
     {{ message || "Guest mode. Google sign-in is awaiting Firebase setup." }}
   </div>
   <main class="library">
-    <RankingChoice v-if="user" />
     <div class="library-title">
       <h1>Choose a game</h1>
       <div
@@ -39,28 +38,43 @@
       </div>
     </div>
     <div class="grid">
-      <RouterLink
-        v-for="game in games"
-        :key="game.id"
-        :to="'/games/' + game.id"
-      >
-        <img :src="game.cover" alt="" />
-        <article>
-          <h2>{{ game.title }}</h2>
+      <article class="game-card" v-for="game in games" :key="game.id">
+        <RouterLink
+          :to="'/games/' + game.id"
+          class="art"
+          :aria-label="'Play ' + game.title"
+        >
+          <component v-if="game.preview" :is="game.preview" />
+          <img v-else :src="game.cover" alt="" />
+        </RouterLink>
+        <div class="details">
+          <div class="card-title">
+            <h2>{{ game.title }}</h2>
+            <span class="record"
+              >Best {{ game.formatScore(readBest(game.id)) }}</span
+            >
+          </div>
           <p>{{ game.description }}</p>
           <p v-if="user && stats[game.id]" class="stats">
-            {{ stats[game.id].plays }}
-            {{ stats[game.id].plays === 1 ? "flight" : "flights" }} &middot;
-            Last
+            {{ stats[game.id].plays }} {{ game.playLabel
+            }}{{ stats[game.id].plays === 1 ? "" : "s" }} &middot; Last
             {{ game.formatScore(stats[game.id].latest) }}
           </p>
           <footer>
-            <span>Best {{ game.formatScore(readBest(game.id)) }}</span
-            ><b>Play →</b>
+            <RouterLink class="play" :to="'/games/' + game.id"
+              >Play &rarr;</RouterLink
+            >
+            <RouterLink
+              class="top"
+              :to="'/leaderboard/' + game.id"
+              :aria-label="game.title + ' leaderboard'"
+              >Leaderboard</RouterLink
+            >
           </footer>
-        </article>
-      </RouterLink>
+        </div>
+      </article>
     </div>
+    <RankingChoice v-if="user" />
   </main>
 </template>
 <script setup>
@@ -219,47 +233,93 @@ body {
   gap: 24px;
   grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
 }
-.grid a {
-  color: inherit;
-  text-decoration: none;
+.game-card {
+  max-width: 380px;
   background: white;
+  display: flex;
+  flex-direction: column;
   border-radius: 24px;
   overflow: hidden;
   box-shadow:
     0 5px #dce6f3,
     0 12px 32px #24588712;
-  transition: transform 0.2s;
 }
-.grid a:hover {
-  transform: translateY(-4px);
+.grid a {
+  text-decoration: none;
+  font-weight: 800;
 }
-.grid img {
+.art {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 820/420;
+  overflow: hidden;
+}
+.art > * {
   width: 100%;
   display: block;
+  transition: transform 0.25s;
 }
-.grid article {
-  padding: 22px;
+.art:hover > * {
+  transform: scale(1.035);
+}
+.details {
+  padding: clamp(16px, 2vw, 20px);
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+.card-title,
+.grid footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: space-between;
 }
 .grid h2 {
   margin: 0;
   letter-spacing: -0.04em;
-  font-size: 26px;
+  font-size: clamp(22px, 2.2vw, 25px);
+}
+.record {
+  color: #82500d;
+  background: #fff3cf;
+  padding: 7px 10px;
+  border-radius: 12px;
+  font-size: 14px;
 }
 .grid p {
-  color: #536982;
-  line-height: 1.55;
-  margin: 8px 0 24px;
+  margin: 6px 0;
+  font-size: 15px;
+  color: #526784;
   font-weight: 500;
+  line-height: 1.5;
 }
 .grid footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+  margin-top: auto;
+  padding-top: 10px;
 }
-.grid b {
-  background: #ff693e;
-  color: white;
-  padding: 11px 22px;
+.grid footer a {
+  padding: 11px 14px;
+  text-align: center;
   border-radius: 14px;
+}
+.grid .play {
+  background: #205bbb;
+  color: white;
+  flex: 1;
+}
+.grid .play:hover {
+  background: #154999;
+}
+.grid .top {
+  color: #174fa3;
+  background: #eaf2ff;
+}
+.grid .top:hover {
+  background: #d7e8ff;
+}
+.library {
+  padding-bottom: 32px;
 }
 </style>

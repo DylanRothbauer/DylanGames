@@ -1,4 +1,4 @@
-﻿# Dylan Games
+﻿# GamesbyDylan
 
 A browser arcade built with Vue 3, Vue Router, Vite and Firebase. Play as a guest or sign in with Google to keep scores and gold across devices, add friends and compete on a public leaderboard.
 

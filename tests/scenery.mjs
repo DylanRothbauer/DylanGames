@@ -35,5 +35,9 @@ console.log("Milestones, altitude transitions and item IDs passed");
 const paid = [...planes, ...trails, ...profile.items].filter(
   (item) => item.price > 0,
 );
-assert.equal(paid.length, 38);
+assert.equal(paid.length, 63);
+assert.equal(
+  new Set(profile.items.map((item) => item.id)).size,
+  profile.items.length,
+);
 assert.equal(Math.min(...paid.map((item) => item.price)), 250);

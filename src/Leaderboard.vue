@@ -2,7 +2,7 @@
 import CommunityBadge from "./CommunityBadge.vue";
 import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
-import { games } from "./games/index.js";
+import { rankedGames as games } from "./games/index.js";
 import {
   syncRanking,
   client,
@@ -78,7 +78,7 @@ import RankingChoice from "./RankingChoice.vue";
           <tr>
             <th>Rank</th>
             <th>Player</th>
-            <th>Best</th>
+            <th>{{ game.id === "wicket-rush" ? "Score" : "Distance" }}</th>
           </tr>
         </thead>
         <tbody>

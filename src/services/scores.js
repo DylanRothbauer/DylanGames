@@ -269,11 +269,13 @@ export function recordScore(id, value, coins = 0, log) {
       localStorage.setItem("guestGold", String(guestGold.value));
     } catch {}
   }
-  if (uid) {
+  if (uid && !games.find((game) => game.id === id)?.localOnly) {
     client.value.save(uid, id, value, coins, log).catch(() => {
       if (user.value?.uid === uid)
         message.value =
-          "Flight could not sync. Your best is on this device, but gold could not be credited.";
+          id === "wicket-rush"
+            ? "Wicket Rush could not sync. Your best is saved on this device."
+            : "Flight could not sync. Your best is on this device, but gold could not be credited.";
     });
   }
   return best;

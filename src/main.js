@@ -37,8 +37,8 @@ const router = createRouter({
 });
 router.afterEach((to) => {
   document.title = to.meta.title
-    ? to.meta.title + " | Dylan Games"
-    : "Dylan Games";
+    ? to.meta.title + " | GamesbyDylan"
+    : "GamesbyDylan";
 });
 createApp({ render: () => h(RouterView) })
   .use(router)
