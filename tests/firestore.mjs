@@ -36,6 +36,7 @@ import {
 } from "../src/services/playerData.js";
 
 const [host, port] = process.env.FIRESTORE_EMULATOR_HOST.split(":");
+const picture = "https://lh3.googleusercontent.com/a/test";
 const clients = ["alice", "bob", "guest", developerUid].map((name) => {
   const db = getFirestore(
     initializeApp({ projectId: "demo-dylangames" }, name),
@@ -44,7 +45,7 @@ const clients = ["alice", "bob", "guest", developerUid].map((name) => {
     db,
     host,
     Number(port),
-    name === "guest" ? {} : { mockUserToken: { sub: name } },
+    name === "guest" ? {} : { mockUserToken: { sub: name, picture } },
   );
   return db;
 });
@@ -263,7 +264,7 @@ try {
       await denied(shop.buy("alice", "profile", { ...item, price: 1 }));
       await shop.buy("alice", "profile", item);
       await shop.buy("alice", "profile", item);
-    } else await shop.equip("alice", "profile", item.id, item.slot);
+    } else await shop.equip("alice", "profile", item.id, item.slot, picture);
     assert.equal(
       (await getDocFromServer(profileRef)).data()[item.slot],
       item.id,
@@ -293,6 +294,16 @@ try {
   await denied(
     setDoc(doc(alice, "playerCards", "alice"), { ...card, border: "aurora" }),
   );
+  const shared = doc(guest, "playerCards", "alice");
+  await denied(
+    shop.equip("alice", "profile", "google", "avatar", picture + "other"),
+  );
+  await shop.equip("alice", "profile", "google", "avatar", picture);
+  assert.equal((await getDocFromServer(shared)).data().photoURL, picture);
+  await shop.equip("alice", "profile", null, "avatar");
+  assert.equal((await getDocFromServer(shared)).data().photoURL, undefined);
+  await shop.equip("alice", "profile", "tiger", "avatar");
+  assert.deepEqual((await getDocFromServer(shared)).data(), card);
   await denied(badgeApi(bob).setAdmin("bob", true));
   await denied(badges.setAdmin("bob", true));
   await denied(getDocFromServer(doc(guest, "playerCards", "bob")));

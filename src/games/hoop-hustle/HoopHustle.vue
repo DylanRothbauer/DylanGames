@@ -142,6 +142,8 @@ function tick(now) {
   frame = requestAnimationFrame(tick);
 }
 function restart() {
+  cancel();
+  pending = delay = 0;
   score.value =
     swishes.value =
     misses.value =
@@ -218,6 +220,11 @@ onUnmounted(() => cancelAnimationFrame(frame));
                 ? "In the air"
                 : feedback || "Drag up and right to shoot"
         }}</span><b>{{ hits }} made</b>
+        <button
+          v-if="misses < 3"
+          title="Restart without saving this game or its gold"
+          @click="restart"
+        >Reset</button>
       </footer>
     </section>
     <p>
@@ -305,11 +312,18 @@ section {
   padding: 6px 12px;
 }
 footer {
+  gap: 10px;
   padding: 16px 5%;
   font-size: clamp(14px, 2.8vw, 20px);
 }
 footer b {
+  margin-left: auto;
+  white-space: nowrap;
   color: #ffd475;
+}
+footer button {
+  font-size: 15px;
+  padding: 10px 16px;
 }
 .end {
   position: absolute;

@@ -1,11 +1,5 @@
-import {
-  doc,
-  setDoc,
-  arrayUnion,
-  runTransaction,
-  onSnapshot,
-  updateDoc,
-} from "firebase/firestore";
+import { doc, runTransaction, onSnapshot, updateDoc } from "firebase/firestore";
+import { playerCard } from "./badges.js";
 import { walletRef } from "./playerData.js";
 
 export function inventoryRef(db, uid, game) {
@@ -24,11 +18,17 @@ export function shopApi(db) {
     buy(uid, game, item) {
       return runTransaction(db, async (tx) => {
         const ref = inventoryRef(db, uid, game);
-        const owned = (await tx.get(ref)).data()?.owned ?? [];
+        const current = (await tx.get(ref)).data() ?? {};
+        const owned = current.owned ?? [];
         if (owned.includes(item.id)) return;
         const wallet = walletRef(db, uid);
         const balance = (await tx.get(wallet)).data()?.balance ?? 0;
         if (balance < item.price) throw new Error("Insufficient gold");
+        if (game === "profile" && item.slot === "avatar")
+          tx.set(
+            doc(db, "playerCards", uid),
+            playerCard({ ...current, avatar: item.id }),
+          );
         tx.update(wallet, { balance: balance - item.price });
         tx.set(
           ref,
@@ -37,13 +37,17 @@ export function shopApi(db) {
         );
       });
     },
-    equip(uid, game, id, slot = "equipped") {
+    equip(uid, game, id, slot = "equipped", photoURL) {
       if (game === "profile")
-        return setDoc(
-          inventoryRef(db, uid, game),
-          { owned: arrayUnion(), [slot]: id },
-          { merge: true },
-        );
+        return runTransaction(db, async (tx) => {
+          const ref = inventoryRef(db, uid, game);
+          const current = (await tx.get(ref)).data() ?? { owned: [] };
+          const next = { ...current, [slot]: id };
+          tx.set(ref, next);
+          // Switching to another picture also removes the shared URL in this commit.
+          if (slot === "avatar")
+            tx.set(doc(db, "playerCards", uid), playerCard(next, photoURL));
+        });
       return updateDoc(inventoryRef(db, uid, game), { [slot]: id });
     },
   };

@@ -140,11 +140,13 @@ if (configured) {
                   if (user.value !== account) return;
                   inventory[game.id] = data;
                   if (game === profile)
-                    client.value.badges.sync(account.uid, data).catch(() => {
-                      if (user.value === account)
-                        message.value =
-                          "Your profile appearance could not sync to friends and leaderboards.";
-                    });
+                    client.value.badges
+                      .sync(account.uid, data, account.photoURL)
+                      .catch(() => {
+                        if (user.value === account)
+                          message.value =
+                            "Your profile appearance could not sync to friends and leaderboards.";
+                      });
                 },
                 (error) => {
                   if (user.value === account) {

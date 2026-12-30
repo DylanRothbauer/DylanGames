@@ -84,6 +84,9 @@ const available = (item) =>
 const items = computed(() =>
   game.value.items.filter(
     (item) =>
+      (item.id !== "google" ||
+        user.value?.photoURL ||
+        collection.value?.avatar === "google") &&
       (item.slot ?? "equipped") === category.value &&
       (!props.editing || available(item)),
   ),
@@ -115,6 +118,7 @@ async function change(item, buy, slot = item?.slot ?? "equipped") {
         section.id,
         item?.id ?? null,
         slot,
+        account.photoURL,
       );
     if (account === user.value && section === game.value)
       feedback.value = buy
@@ -285,6 +289,10 @@ async function change(item, buy, slot = item?.slot ?? "equipped") {
           <article>
             <small>{{ game.title }} &middot; {{ item.category }}</small>
             <h2>{{ item.title }}</h2>
+            <p v-if="item.id === 'google'">
+              Equipping shares your Google picture with friends and on public
+              leaderboards. Choose another picture to stop sharing.
+            </p>
             <p v-if="item.description">{{ item.description }}</p>
             <template v-if="!user || loadError">
               <strong class="price"
@@ -309,15 +317,17 @@ async function change(item, buy, slot = item?.slot ?? "equipped") {
                 @click="change(null, false, item.slot)"
               >
                 {{
-                  isProfile
-                    ? "Use default (" + defaults[item.slot] + ")"
-                    : item.slot === "environment"
-                      ? "Use Sunset City"
-                      : item.slot === "trail"
-                        ? "Use wind trail"
-                        : item.slot === "scenery"
-                          ? "Use Classic Stadium"
-                          : "Use Classic"
+                  item.id === "google"
+                    ? "Stop sharing picture"
+                    : isProfile
+                      ? "Use default (" + defaults[item.slot] + ")"
+                      : item.slot === "environment"
+                        ? "Use Sunset City"
+                        : item.slot === "trail"
+                          ? "Use wind trail"
+                          : item.slot === "scenery"
+                            ? "Use Classic Stadium"
+                            : "Use Classic"
                 }}
               </button>
               <button v-else :disabled="pending" @click="change(item, false)">

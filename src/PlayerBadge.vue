@@ -12,7 +12,7 @@ const props = defineProps({
 });
 const name = computed(() => props.player ?? playerName(user.value));
 const photoFailed = ref(false);
-watch(user, () => (photoFailed.value = false));
+
 function selected(slot) {
   const id =
     props.preview?.slot === slot
@@ -23,6 +23,18 @@ function selected(slot) {
 const color = computed(() => selected("color")?.value);
 const gradient = computed(() => color.value?.startsWith("linear-gradient"));
 const avatar = computed(() => selected("avatar"));
+const photo = computed(() => {
+  if (props.player == null)
+    return !avatar.value || avatar.value.id === "google"
+      ? user.value?.photoURL
+      : null;
+  const url = props.look?.photoURL;
+  return avatar.value?.id === "google" &&
+    /^https:\/\/lh[0-9]+\.googleusercontent\.com\//.test(url)
+    ? url
+    : null;
+});
+watch(photo, () => (photoFailed.value = false));
 import { developerUid } from "./services/roles.js";
 const label = computed(() =>
   props.player != null
@@ -42,12 +54,13 @@ const label = computed(() =>
       :class="[selected('border')?.id, { spin: selected('border') }]"
     >
       <div class="portrait">
-        <Portrait v-if="avatar && avatar.id !== 'initials'" :kind="avatar.id" />
+        <Portrait
+          v-if="avatar && !['initials', 'google'].includes(avatar.id)"
+          :kind="avatar.id"
+        />
         <img
-          v-else-if="
-            player == null && !avatar && user?.photoURL && !photoFailed
-          "
-          :src="user.photoURL"
+          v-else-if="photo && !photoFailed"
+          :src="photo"
           alt=""
           referrerpolicy="no-referrer"
           @error="photoFailed = true"

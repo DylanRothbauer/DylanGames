@@ -5,7 +5,7 @@ export const slots = {
   border: "Borders",
 };
 export const defaults = {
-  avatar: "Google picture",
+  avatar: "Private Google picture",
   color: "Navy",
   title: "No title",
   border: "No border",
@@ -14,6 +14,7 @@ export const profile = {
   id: "profile",
   title: "Profile",
   items: [
+    ["google", "Google picture", "avatar", 0],
     ["initials", "Initials", "avatar", 0],
     ["fox", "Fox", "avatar", 600],
     ["pilot", "Space Pilot", "avatar", 900],

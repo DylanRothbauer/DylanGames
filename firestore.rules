@@ -81,7 +81,11 @@ service cloud.firestore {
       function equippedOnly() {
         let d = request.resource.data;
         let p = getAfter(/databases/$(database)/documents/users/$(uid)/cosmetics/profile).data;
-        return d.keys().hasOnly(['avatar','title','color','border'])
+        return d.keys().hasOnly(['avatar','title','color','border','photoURL'])
+          && (d.avatar == 'google'
+            ? d.photoURL is string && d.photoURL == request.auth.token.get('picture',null)
+              && d.photoURL.matches('https://lh[0-9]+[.]googleusercontent[.]com/.*')
+            : !('photoURL' in d))
           && d.avatar == p.get('avatar',null) && d.title == p.get('title',null)
           && d.color == p.get('color',null) && d.border == p.get('border',null);
       }
@@ -145,7 +149,7 @@ service cloud.firestore {
     }
     function validProfile(d) {
       return d.keys().hasOnly(['owned','avatar','color','title','border'])
-        && profileSlot(d,'avatar','initials',['fox','pilot','dragon','panda','penguin','owl','bot','tiger'])
+        && (d.get('avatar',null) == 'google' || profileSlot(d,'avatar','initials',['fox','pilot','dragon','panda','penguin','owl','bot','tiger']))
         && profileSlot(d,'color','blue',['berry','jade','violet','copper','lagoon','indigo','rose','midnight','orchid'])
         && profileSlot(d,'title','rookie',['aviator','cloud','legend','starter','lucky','skyline','nightshift','slugger','collector','streak','champion'])
         && profileSlot(d,'border','breeze',['sun','aurora','spectrum','racerband','candy','pulse','bloom','eclipse','regalia']);
