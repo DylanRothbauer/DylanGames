@@ -38,7 +38,7 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['accepted']);
     }
     function ranked(game) {
-      return game in ['paper-flight','wicket-rush'];
+      return game in ['paper-flight','wicket-rush','infinite-stairs'];
     }
     match /leaderboards/{game}/entries/{uid} {
       allow list: if ranked(game) && request.query.limit <= 10;
@@ -73,6 +73,7 @@ service cloud.firestore {
       return (request.auth != null && request.auth.uid == uid)
         || exists(/databases/$(database)/documents/leaderboards/paper-flight/entries/$(uid))
         || exists(/databases/$(database)/documents/leaderboards/wicket-rush/entries/$(uid))
+        || exists(/databases/$(database)/documents/leaderboards/infinite-stairs/entries/$(uid))
         || (request.auth != null && acceptedFriend(uid));
     }
     match /playerCards/{uid} {
@@ -179,6 +180,33 @@ service cloud.firestore {
       allow create, update: if owner() && validProfile(request.resource.data)
         && (ownershipChanged(uid,'profile') ? profilePurchase(uid) : request.resource.data.owned is list);
     }
+    function stairsPurchase(uid) {
+      let path = /databases/$(database)/documents/users/$(uid)/cosmetics/infinite-stairs;
+      let wallet = /databases/$(database)/documents/users/$(uid)/wallet/gold;
+      let d = getAfter(path).data;
+      let owned = exists(path) ? get(path).data.owned : [];
+      let prices = {'mint':250,'voltage':500,'cosmos':850,
+        'soccer':300,'hoops':350,'melon':450,'eight':500,'disco':750,'puffer':900,'lava':1200,'void':1750,'globe':2500,
+        'tropic':500,'candy':750,'frost':850,'egypt':1000,'city':1250,'reef':1500,'volcano':1750,'space':2000,'heaven':2500,'grid':3000};
+      let after = getAfter(wallet).data;
+      let added = d.owned[owned.size()];
+      return added in prices && !(added in owned) && d.owned == owned.concat([added])
+        && added in [d.get('ball',null), d.get('environment',null)]
+        && after.keys().hasOnly(['balance']) && after.balance is int && after.balance >= 0
+        && after.balance == get(wallet).data.balance - prices[added]
+        && !ownershipChanged(uid,'paper-flight') && !ownershipChanged(uid,'profile')
+        && !ownershipChanged(uid,'wicket-rush');
+    }
+    match /users/{uid}/cosmetics/infinite-stairs {
+      function owner() {
+        return request.auth != null && request.auth.uid == uid;
+      }
+      allow get: if owner();
+      allow create, update: if owner() && request.resource.data.keys().hasOnly(['owned','ball','environment'])
+        && profileSlot(request.resource.data,'ball',null,['mint','voltage','cosmos','soccer','hoops','melon','eight','disco','puffer','lava','void','globe'])
+        && profileSlot(request.resource.data,'environment',null,['tropic','candy','frost','egypt','city','reef','volcano','space','heaven','grid'])
+        && ((resource != null && request.resource.data.owned == resource.data.owned) || stairsPurchase(uid));
+    }
     function wicketPurchase(uid) {
       let path = /databases/$(database)/documents/users/$(uid)/cosmetics/wicket-rush;
       let wallet = /databases/$(database)/documents/users/$(uid)/wallet/gold;
@@ -218,18 +246,25 @@ service cloud.firestore {
         let oldShots = exists(path) ? get(path).data.shots : 0;
         return existsAfter(path) && coins <= 2 * (getAfter(path).data.shots - oldShots);
       }
+      function stairsEarned(coins) {
+        let path = /databases/$(database)/documents/users/$(uid)/games/infinite-stairs;
+        let old = exists(path) ? get(path).data.get('run',{}).get('coins',0) : 0;
+        return existsAfter(path) && getAfter(path).data.lastPlayed == request.time
+          && getAfter(path).data.get('run',{}).get('coins',0) == old + coins;
+      }
       function earned(previous) {
         let flight = /databases/$(database)/documents/users/$(uid)/games/paper-flight;
         let wallet = request.resource.data;
         let coins = wallet.balance - previous;
         return wallet.keys().hasOnly(['balance']) && wallet.balance is int
-          && coins > 0 && (wicketEarned(coins) || (existsAfter(flight)
+          && coins > 0 && (wicketEarned(coins) || stairsEarned(coins) || (existsAfter(flight)
             && getAfter(flight).data.lastPlayed == request.time && coins <= getAfter(flight).data.latest / 2 + 1));
       }
       allow get: if owner();
       allow create: if owner() && earned(0);
       allow update: if owner() && (request.resource.data.balance < resource.data.balance
-        ? (ownershipChanged(uid,'wicket-rush') ? wicketPurchase(uid) : ownershipChanged(uid,'profile') ? profilePurchase(uid) : cosmeticPurchase(uid)) : earned(resource.data.balance));
+        ? (ownershipChanged(uid,'infinite-stairs') ? stairsPurchase(uid)
+          : ownershipChanged(uid,'wicket-rush') ? wicketPurchase(uid) : ownershipChanged(uid,'profile') ? profilePurchase(uid) : cosmeticPurchase(uid)) : earned(resource.data.balance));
     }
     match /users/{uid} {
       allow get: if request.auth != null && request.auth.uid == uid;
@@ -288,9 +323,21 @@ service cloud.firestore {
       function owner() {
         return request.auth != null && request.auth.uid == uid && ranked(game);
       }
+      function validRun(d) {
+        let r = d.run;
+        let old = resource == null ? {} : resource.data.get('run',{});
+        let boosts = r.boosts - old.get('boosts',0);
+        let coins = r.coins - old.get('coins',0);
+        return r.keys().hasOnly(['count','distance','boosts','record','coins'])
+          && r.count == old.get('count',0) + 1 && r.distance == old.get('distance',0) + d.latest
+          && r.boosts is int && boosts >= 0 && boosts <= d.latest + 1
+          && r.record == (old.get('record',0) > boosts ? old.record : boosts)
+          && r.coins is int && coins >= 0 && coins <= d.latest / 3 + 1;
+      }
       function valid() {
         let d = request.resource.data;
-        return d.keys().hasOnly(['best', 'latest', 'plays', 'lastPlayed'])
+        return d.keys().hasOnly(['best', 'latest', 'plays', 'lastPlayed','run'])
+          && ('run' in d ? game == 'infinite-stairs' && validRun(d) : resource == null || !('run' in resource.data))
           && d.latest is number && d.latest >= 0 && d.latest < 1000000
           && (game != 'wicket-rush' || (d.latest is int && d.best is int))
           && d.best is number && d.plays is int && d.lastPlayed == request.time;

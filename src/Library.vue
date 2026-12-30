@@ -17,8 +17,8 @@
     </nav>
     <div class="account">
       <RouterLink v-if="user" class="rank-link" to="/profile" title="My profile"
-        ><PlayerBadge compact
-      /></RouterLink>
+        ><PlayerBadge compact /> <small>Lv. {{ level }}</small></RouterLink
+      >
       <button :disabled="busy || !configured" @click="toggleAccount">
         {{ busy ? "Connecting..." : user ? "Sign out" : "Sign in with Google" }}
       </button>
@@ -65,6 +65,7 @@
               >Play &rarr;</RouterLink
             >
             <RouterLink
+              v-if="!game.localOnly"
               class="top"
               :to="'/leaderboard/' + game.id"
               :aria-label="game.title + ' leaderboard'"
@@ -90,6 +91,7 @@ import PlayerBadge from "./PlayerBadge.vue";
 import RankingChoice from "./RankingChoice.vue";
 import { games } from "./games/index.js";
 import {
+  level,
   gold,
   readBest,
   stats,
@@ -101,6 +103,21 @@ import {
 } from "./services/scores.js";
 </script>
 <style>
+.xp-toast {
+  position: fixed;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #163868;
+  color: #ffec89;
+  padding: 10px 20px;
+  border-radius: 24px;
+  font-weight: 900;
+  z-index: 999;
+  pointer-events: none;
+  box-shadow: 0 4px 12px #14386530;
+}
+
 * {
   box-sizing: border-box;
 }

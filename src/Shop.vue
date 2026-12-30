@@ -1,4 +1,7 @@
 ﻿<script setup>
+import Steps from "./games/infinite-stairs/Steps.vue";
+import StairsStats from "./games/infinite-stairs/StairsStats.vue";
+import StairBall from "./games/infinite-stairs/StairBall.vue";
 import Pitch from "./games/wicket-rush/Pitch.vue";
 import Equipment from "./games/wicket-rush/Equipment.vue";
 import WicketStats from "./games/wicket-rush/WicketStats.vue";
@@ -6,8 +9,11 @@ const statsGame = ref("paper-flight");
 import FlightStats from "./games/paper-flight/FlightStats.vue";
 import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
-import { games } from "./games/index.js";
+import { games, rankedGames } from "./games/index.js";
 import {
+  xp,
+  level,
+  xpPerGame,
   user,
   client,
   inventory,
@@ -64,9 +70,11 @@ const isProfile = computed(() => game.value.id === "profile");
 const categories = computed(() =>
   isProfile.value
     ? slots
-    : game.value.id === "wicket-rush"
-      ? { bat: "Bats", ball: "Balls", scenery: "Scenery" }
-      : { equipped: "Planes", trail: "Flight trails" },
+    : game.value.id === "infinite-stairs"
+      ? { ball: "Balls", environment: "Environments" }
+      : game.value.id === "wicket-rush"
+        ? { bat: "Bats", ball: "Balls", scenery: "Scenery" }
+        : { equipped: "Planes", trail: "Flight trails" },
 );
 const available = (item) =>
   item.price === 0 || collection.value?.owned.includes(item.id);
@@ -139,10 +147,20 @@ async function change(item, buy, slot = item?.slot ?? "equipped") {
       <RouterLink to="/shop/profile">Shop for profile items &rarr;</RouterLink>
     </div>
     <template v-if="editing && user">
+      <section class="progress">
+        <strong>Level {{ level }}</strong> &middot; {{ xp }} XP
+        <progress
+          :value="xp % 100"
+          max="100"
+          aria-label="XP toward next level"
+        ></progress>
+        {{ 100 - (xp % 100) }} XP to level {{ level + 1 }} &middot;
+        {{ xpPerGame }} XP per completed game
+      </section>
       <h2>Player statistics</h2>
       <div class="filters" role="group" aria-label="Game statistics">
         <button
-          v-for="game in games"
+          v-for="game in rankedGames"
           :key="game.id"
           :aria-pressed="statsGame === game.id"
           @click="statsGame = game.id"
@@ -155,6 +173,7 @@ async function change(item, buy, slot = item?.slot ?? "equipped") {
         :key="user.uid"
         :uid="user.uid"
       />
+      <StairsStats v-else-if="statsGame === 'infinite-stairs'" />
       <WicketStats v-else :key="user.uid" :uid="user.uid" />
     </template>
     <h2 v-if="editing && user">Customize profile</h2>
@@ -205,6 +224,10 @@ async function change(item, buy, slot = item?.slot ?? "equipped") {
               role="img"
               :aria-label="item.title + ' ' + item.category"
             ></canvas>
+            <Steps
+              v-else-if="item.slot === 'environment'"
+              :environment="item.id"
+            />
             <Pitch
               v-else-if="item.slot === 'scenery'"
               :equipment="{ ...collection, scenery: item.id }"
@@ -214,7 +237,9 @@ async function change(item, buy, slot = item?.slot ?? "equipped") {
               :aria-label="item.title"
             />
             <svg
-              v-else-if="game.id === 'wicket-rush'"
+              v-else-if="
+                game.id === 'wicket-rush' || game.id === 'infinite-stairs'
+              "
               class="gear"
               viewBox="0 0 240 144"
               role="img"
@@ -227,7 +252,13 @@ async function change(item, buy, slot = item?.slot ?? "equipped") {
                 ry="5"
                 fill="#16416c25"
               />
+              <StairBall
+                v-if="game.id === 'infinite-stairs'"
+                :design="item.id"
+                transform="translate(120 68) scale(3)"
+              />
               <Equipment
+                v-else
                 :kind="item.slot"
                 :design="item.id"
                 :transform="
@@ -268,11 +299,13 @@ async function change(item, buy, slot = item?.slot ?? "equipped") {
                 {{
                   isProfile
                     ? "Use default (" + defaults[item.slot] + ")"
-                    : item.slot === "trail"
-                      ? "Use wind trail"
-                      : item.slot === "scenery"
-                        ? "Use Classic Stadium"
-                        : "Use Classic"
+                    : item.slot === "environment"
+                      ? "Use Sunset City"
+                      : item.slot === "trail"
+                        ? "Use wind trail"
+                        : item.slot === "scenery"
+                          ? "Use Classic Stadium"
+                          : "Use Classic"
                 }}
               </button>
               <button v-else :disabled="pending" @click="change(item, false)">
@@ -456,6 +489,23 @@ section {
   color: #205bbb;
   box-shadow: 0 2px 6px #13356419;
 }
+.progress {
+  background: #173461;
+  color: white;
+  margin-top: 18px;
+  padding: 20px;
+  border-radius: 20px;
+}
+.progress strong {
+  font-size: 22px;
+}
+.progress progress {
+  display: block;
+  width: 100%;
+  accent-color: #55e3ba;
+  margin: 9px 0;
+}
+.preview:has(.steps),
 .preview:has(.pitch) {
   min-height: 0;
 }

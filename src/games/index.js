@@ -1,3 +1,5 @@
+import { balls, environments } from "./infinite-stairs/balls.js";
+import Steps from "./infinite-stairs/Steps.vue";
 import { gear } from "./wicket-rush/gear.js";
 import Pitch from "./wicket-rush/Pitch.vue";
 import { trails } from "./paper-flight/trails.js";
@@ -23,6 +25,17 @@ export const games = [
     playLabel: "game",
     formatScore: (value) => String(value),
     load: () => import("./wicket-rush/WicketRush.vue"),
+  },
+  {
+    id: "infinite-stairs",
+    title: "Infinite Stairs",
+    preview: Steps,
+    description:
+      "Time your launch and bounce off golden corners to skip steps.",
+    items: [...balls, ...environments],
+    playLabel: "launch",
+    formatScore: (value) => value.toFixed(1) + " m",
+    load: () => import("./infinite-stairs/InfiniteStairs.vue"),
   },
 ];
 export const rankedGames = games.filter((game) => !game.localOnly);

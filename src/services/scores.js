@@ -38,6 +38,16 @@ export function playerName(account) {
   );
 }
 export const stats = reactive({});
+export const xpPerGame = 10;
+export const xp = computed(() =>
+  Object.values(stats).reduce(
+    (sum, score) => sum + (score?.plays ?? 0) * xpPerGame,
+    0,
+  ),
+);
+export const level = computed(() => 1 + Math.floor(xp.value / 100));
+export const reward = ref("");
+let rewardTimer;
 const guestGold = ref(0);
 const accountGold = ref(null);
 try {
@@ -270,13 +280,25 @@ export function recordScore(id, value, coins = 0, log) {
     } catch {}
   }
   if (uid && !games.find((game) => game.id === id)?.localOnly) {
-    client.value.save(uid, id, value, coins, log).catch(() => {
-      if (user.value?.uid === uid)
-        message.value =
-          id === "wicket-rush"
-            ? "Wicket Rush could not sync. Your best is saved on this device."
-            : "Flight could not sync. Your best is on this device, but gold could not be credited.";
-    });
+    client.value
+      .save(uid, id, value, coins, log)
+      .then(() => {
+        if (user.value?.uid !== uid) return;
+        reward.value = "+" + xpPerGame + " XP";
+        clearTimeout(rewardTimer);
+        rewardTimer = setTimeout(() => {
+          reward.value = "";
+        }, 2300);
+      })
+      .catch(() => {
+        if (user.value?.uid === uid)
+          message.value =
+            id === "infinite-stairs"
+              ? "Infinite Stairs could not sync. Your best is on this device. Gold and XP were not saved."
+              : id === "wicket-rush"
+                ? "Wicket Rush could not sync. Your best is saved on this device."
+                : "Flight could not sync. Your best is on this device, but gold could not be credited.";
+      });
   }
   return best;
 }

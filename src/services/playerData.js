@@ -70,7 +70,22 @@ export async function saveScore(db, uid, id, value, coins = 0, log) {
             { balance: increment(coins) },
             { merge: true },
           );
+        const run = previous?.run;
+        const corners = log?.corners ?? 0;
+        const details =
+          id === "infinite-stairs" && (log || run)
+            ? {
+                run: {
+                  count: (run?.count ?? 0) + 1,
+                  distance: (run?.distance ?? 0) + value,
+                  boosts: (run?.boosts ?? 0) + corners,
+                  record: Math.max(run?.record ?? 0, corners),
+                  coins: (run?.coins ?? 0) + coins,
+                },
+              }
+            : {};
         transaction.set(ref, {
+          ...details,
           best,
           latest: value,
           plays: plays + 1,

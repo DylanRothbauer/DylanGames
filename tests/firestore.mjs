@@ -1,3 +1,4 @@
+import { balls, environments } from "../src/games/infinite-stairs/balls.js";
 import { gear } from "../src/games/wicket-rush/gear.js";
 import { badgeApi } from "../src/services/badges.js";
 import { developerUid } from "../src/services/roles.js";
@@ -445,6 +446,47 @@ try {
   assert.equal((await getDocFromServer(gearRef)).data().scenery, null);
   await store.equip("bob", wicket, null, "ball");
   assert.equal((await getDocFromServer(gearRef)).data().bat, "royal");
+  const stairs = "infinite-stairs";
+  await saveScore(bob, "bob", stairs, 42.7);
+  await saveScore(bob, "bob", stairs, 8.3);
+  await syncBest(bob, "bob", stairs, "Bob D.");
+  const stairsTop = query(
+    collection(guest, "leaderboards", stairs, "entries"),
+    orderBy("best", "desc"),
+    limit(10),
+  );
+  assert.equal((await getDocsFromServer(stairsTop)).docs[0].data().best, 42.7);
+  await denied(getDocFromServer(scoreRef(alice, "bob", stairs)));
+  await denied(saveScore(bob, "bob", stairs, 50, 1));
+  await saveScore(bob, "bob", game, 2 * cost(balls), cost(balls));
+  for (const item of balls) {
+    await denied(store.buy("bob", stairs, { ...item, price: 1 }));
+    await store.buy("bob", stairs, item);
+    await store.equip("bob", stairs, null, "ball");
+    await store.equip("bob", stairs, item.id, "ball");
+  }
+  await denied(store.equip("bob", stairs, "bolt", "ball"));
+  assert.equal(await balance(), initial + 6);
+  await saveScore(bob, "bob", game, 2 * cost(environments), cost(environments));
+  for (const item of environments) {
+    await denied(store.buy("bob", stairs, { ...item, price: 1 }));
+    await store.buy("bob", stairs, item);
+  }
+  await denied(store.equip("bob", stairs, "grid", "ball"));
+  await store.equip("bob", stairs, null, "environment");
+  assert.equal(
+    (await getDocFromServer(inventoryRef(bob, "bob", stairs))).data().ball,
+    "globe",
+  );
+  await denied(saveScore(bob, "bob", stairs, 2, 2, { corners: 1 }));
+  await saveScore(bob, "bob", stairs, 5.2, 2, { corners: 2 });
+  await saveScore(bob, "bob", stairs, 3.1, 0, { corners: 1 });
+  assert.equal(await balance(), initial + 8);
+  assert.deepEqual(
+    (await getDocFromServer(scoreRef(bob, "bob", stairs))).data().run,
+    { count: 2, boosts: 3, coins: 2, distance: 8.3, record: 2 },
+  );
+  console.log("Infinite Stairs leaderboard and ball purchases passed");
   console.log("Wicket Rush gold and equipment passed");
   console.log("Wicket Rush scores, privacy, opt-in and top 10 passed");
   console.log("Profile cosmetics passed");

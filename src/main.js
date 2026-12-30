@@ -1,3 +1,4 @@
+import { reward } from "./services/scores.js";
 import { createApp, h } from "vue";
 import { createRouter, createWebHashHistory, RouterView } from "vue-router";
 import Library from "./Library.vue";
@@ -40,6 +41,12 @@ router.afterEach((to) => {
     ? to.meta.title + " | GamesbyDylan"
     : "GamesbyDylan";
 });
-createApp({ render: () => h(RouterView) })
+createApp({
+  render: () => [
+    h(RouterView),
+    reward.value &&
+      h("div", { class: "xp-toast", role: "status" }, reward.value),
+  ],
+})
   .use(router)
   .mount("#app");
