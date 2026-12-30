@@ -49,6 +49,30 @@ export async function saveScore(db, uid, id, value, coins = 0, log) {
             addFlight(totals, previous, value, coins, log),
           );
         }
+        if (id === "hoop-hustle" || id === "infinite-stairs") {
+          const career = careerRef(db, uid, id);
+          const old = (await transaction.get(career)).data() ?? {};
+          const recent = old.recent ?? [];
+          // Keep the last known score when upgrading from a client without history.
+          if (previous && old.game !== plays) {
+            recent.push({ game: plays, score: previous.latest });
+          }
+          const totals =
+            id === "hoop-hustle"
+              ? {
+                  tracked: (old.tracked ?? 0) + 1,
+                  points: (old.points ?? 0) + value,
+                  swishes: (old.swishes ?? 0) + (log?.swishes ?? 0),
+                  gold: (old.gold ?? 0) + coins,
+                  record: Math.max(old.record ?? 0, log?.swishes ?? 0),
+                }
+              : {};
+          transaction.set(career, {
+            ...totals,
+            game: plays + 1,
+            recent: [...recent.slice(-9), { game: plays + 1, score: value }],
+          });
+        }
         if (id === "wicket-rush" && log) {
           const career = careerRef(db, uid, id);
           const old = (await transaction.get(career)).data() ?? {};
@@ -86,6 +110,7 @@ export async function saveScore(db, uid, id, value, coins = 0, log) {
             : {};
         transaction.set(ref, {
           ...details,
+          ...(id === "hoop-hustle" ? { swishes: log?.swishes ?? 0 } : {}),
           best,
           latest: value,
           plays: plays + 1,

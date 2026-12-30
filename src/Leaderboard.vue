@@ -78,7 +78,13 @@ import RankingChoice from "./RankingChoice.vue";
           <tr>
             <th>Rank</th>
             <th>Player</th>
-            <th>{{ game.id === "wicket-rush" ? "Score" : "Distance" }}</th>
+            <th>
+              {{
+                ["hoop-hustle", "wicket-rush"].includes(game.id)
+                  ? "Score"
+                  : "Distance"
+              }}
+            </th>
           </tr>
         </thead>
         <tbody>

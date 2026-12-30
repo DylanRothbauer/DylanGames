@@ -1,10 +1,11 @@
 ﻿<script setup>
+import Court from "./games/hoop-hustle/Court.vue";
 import Steps from "./games/infinite-stairs/Steps.vue";
-import StairsStats from "./games/infinite-stairs/StairsStats.vue";
+import GameStats from "./games/GameStats.vue";
 import StairBall from "./games/infinite-stairs/StairBall.vue";
 import Pitch from "./games/wicket-rush/Pitch.vue";
 import Equipment from "./games/wicket-rush/Equipment.vue";
-import WicketStats from "./games/wicket-rush/WicketStats.vue";
+
 const statsGame = ref("paper-flight");
 import FlightStats from "./games/paper-flight/FlightStats.vue";
 import { computed, ref, watch } from "vue";
@@ -70,11 +71,13 @@ const isProfile = computed(() => game.value.id === "profile");
 const categories = computed(() =>
   isProfile.value
     ? slots
-    : game.value.id === "infinite-stairs"
-      ? { ball: "Balls", environment: "Environments" }
-      : game.value.id === "wicket-rush"
-        ? { bat: "Bats", ball: "Balls", scenery: "Scenery" }
-        : { equipped: "Planes", trail: "Flight trails" },
+    : game.value.id === "hoop-hustle"
+      ? { ball: "Balls", rim: "Rims", court: "Courts" }
+      : game.value.id === "infinite-stairs"
+        ? { ball: "Balls", environment: "Environments" }
+        : game.value.id === "wicket-rush"
+          ? { bat: "Bats", ball: "Balls", scenery: "Scenery" }
+          : { equipped: "Planes", trail: "Flight trails" },
 );
 const available = (item) =>
   item.price === 0 || collection.value?.owned.includes(item.id);
@@ -173,8 +176,12 @@ async function change(item, buy, slot = item?.slot ?? "equipped") {
         :key="user.uid"
         :uid="user.uid"
       />
-      <StairsStats v-else-if="statsGame === 'infinite-stairs'" />
-      <WicketStats v-else :key="user.uid" :uid="user.uid" />
+      <GameStats
+        v-else
+        :key="user.uid + statsGame"
+        :uid="user.uid"
+        :game="rankedGames.find((g) => g.id === statsGame)"
+      />
     </template>
     <h2 v-if="editing && user">Customize profile</h2>
     <nav v-if="!editing" aria-label="Shop sections">
@@ -224,6 +231,11 @@ async function change(item, buy, slot = item?.slot ?? "equipped") {
               role="img"
               :aria-label="item.title + ' ' + item.category"
             ></canvas>
+            <Court
+              v-else-if="game.id === 'hoop-hustle'"
+              :equipment="{ ...collection, [item.slot]: item.id }"
+              :focus="item.slot"
+            />
             <Steps
               v-else-if="item.slot === 'environment'"
               :environment="item.id"
@@ -505,6 +517,7 @@ section {
   accent-color: #55e3ba;
   margin: 9px 0;
 }
+.preview:has(.hoops),
 .preview:has(.steps),
 .preview:has(.pitch) {
   min-height: 0;

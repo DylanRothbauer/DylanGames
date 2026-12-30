@@ -1,3 +1,4 @@
+import { gear as hoopGear } from "../src/games/hoop-hustle/gear.js";
 import { balls, environments } from "../src/games/infinite-stairs/balls.js";
 import { gear } from "../src/games/wicket-rush/gear.js";
 import { badgeApi } from "../src/services/badges.js";
@@ -486,6 +487,54 @@ try {
     (await getDocFromServer(scoreRef(bob, "bob", stairs))).data().run,
     { count: 2, boosts: 3, coins: 2, distance: 8.3, record: 2 },
   );
+  const hoops = "hoop-hustle";
+  const startGold = await balance();
+  await denied(saveScore(bob, "bob", hoops, 2, 2, { swishes: 1 }));
+  await denied(saveScore(bob, "bob", hoops, 2, 2, { swishes: 2 }));
+  await denied(saveScore(bob, "bob", hoops, 3));
+  await saveScore(bob, "bob", hoops, 6, 2, { swishes: 2 });
+  await saveScore(bob, "bob", hoops, 0);
+  await syncBest(bob, "bob", hoops, "Bob D.");
+  const hoopTop = query(
+    collection(guest, "leaderboards", hoops, "entries"),
+    orderBy("best", "desc"),
+    limit(10),
+  );
+  assert.equal((await getDocsFromServer(hoopTop)).docs[0].data().best, 6);
+  await denied(getDocFromServer(scoreRef(alice, "bob", hoops)));
+  await saveScore(bob, "bob", game, 2 * cost(hoopGear), cost(hoopGear));
+  for (const item of hoopGear) {
+    await denied(store.buy("bob", hoops, { ...item, price: 1 }));
+    await store.buy("bob", hoops, item);
+    await store.buy("bob", hoops, item);
+    await store.equip("bob", hoops, null, item.slot);
+    await store.equip("bob", hoops, item.id, item.slot);
+  }
+  await denied(store.equip("bob", hoops, "ice", "ball"));
+  const kit = (await getDocFromServer(inventoryRef(bob, "bob", hoops))).data();
+  assert.deepEqual(
+    [kit.ball, kit.rim, kit.court],
+    ["champ", "crown", "alpine"],
+  );
+  assert.equal(await balance(), startGold + 2);
+  for (const id of [stairs, hoops]) {
+    const career = careerRef(bob, "bob", id);
+    await denied(getDocFromServer(careerRef(alice, "bob", id)));
+    await denied(setDoc(career, { game: 999, recent: [] }));
+    for (let i = 0; i < 11; i++) await saveScore(bob, "bob", id, 2 * i);
+    const history = (await getDocFromServer(career)).data();
+    assert.equal(history.recent.length, 10);
+    assert.equal(history.recent[0].score, 2);
+    assert.equal(history.recent.at(-1).score, 20);
+    if (id === hoops) {
+      assert.equal(history.points, 116);
+      assert.equal(history.swishes, 2);
+      assert.equal(history.gold, 2);
+      assert.equal(history.record, 2);
+      assert.equal(history.tracked, 13);
+    }
+  }
+  console.log("Hoop Hustle scores, swish gold and gear passed");
   console.log("Infinite Stairs leaderboard and ball purchases passed");
   console.log("Wicket Rush gold and equipment passed");
   console.log("Wicket Rush scores, privacy, opt-in and top 10 passed");

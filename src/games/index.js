@@ -1,3 +1,5 @@
+import { gear as hoopGear } from "./hoop-hustle/gear.js";
+import Court from "./hoop-hustle/Court.vue";
 import { balls, environments } from "./infinite-stairs/balls.js";
 import Steps from "./infinite-stairs/Steps.vue";
 import { gear } from "./wicket-rush/gear.js";
@@ -36,6 +38,16 @@ export const games = [
     playLabel: "launch",
     formatScore: (value) => value.toFixed(1) + " m",
     load: () => import("./infinite-stairs/InfiniteStairs.vue"),
+  },
+  {
+    id: "hoop-hustle",
+    title: "Hoop Hustle",
+    preview: Court,
+    description: "Sink shots and chain swishes before your third miss.",
+    items: hoopGear,
+    playLabel: "game",
+    formatScore: String,
+    load: () => import("./hoop-hustle/HoopHustle.vue"),
   },
 ];
 export const rankedGames = games.filter((game) => !game.localOnly);
