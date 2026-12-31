@@ -1,3 +1,4 @@
+import { fishingGear, starters } from "../src/games/fishing-frenzy/gear.js";
 import { gear as hoopGear } from "../src/games/hoop-hustle/gear.js";
 import { balls, environments } from "../src/games/infinite-stairs/balls.js";
 import { gear } from "../src/games/wicket-rush/gear.js";
@@ -545,6 +546,123 @@ try {
       assert.equal(history.tracked, 13);
     }
   }
+  const fishing = "fishing-frenzy";
+  const beforeGear = await balance();
+  const fishingRef = inventoryRef(bob, "bob", fishing);
+  await denied(setDoc(fishingRef, { owned: ["duck"], bobber: "duck" }));
+  await denied(getDocFromServer(inventoryRef(alice, "bob", fishing)));
+  const extra = planes.find((p) => p.price && p.id !== "sunset");
+  const funds = cost(fishingGear) + extra.price;
+  const walletData = async () =>
+    (await getDocFromServer(walletRef(bob, "bob"))).data();
+  await saveScore(bob, "bob", game, 2 * funds, funds);
+  for (const item of fishingGear.filter((item) => item.price)) {
+    await denied(store.buy("bob", fishing, { ...item, price: 1 }));
+    await store.buy("bob", fishing, item);
+    await store.buy("bob", fishing, item);
+    await store.equip("bob", fishing, starters[item.slot], item.slot);
+    await store.equip("bob", fishing, item.id, item.slot);
+    assert.equal((await walletData()).fishingItem, item.id);
+    if (item.id === "neon") {
+      await saveScore(bob, "bob", game, 2, 1);
+      assert.equal((await walletData()).fishingItem, undefined);
+    }
+  }
+  await denied(store.equip("bob", fishing, "duck", "boat"));
+  const loadout = (await getDocFromServer(fishingRef)).data();
+  assert.deepEqual(
+    [loadout.rod, loadout.boat, loadout.bobber],
+    ["bolt", "dragon", "orb"],
+  );
+  await denied(
+    setDoc(walletRef(bob, "bob"), {
+      balance: (await balance()) - 250,
+      fishingItem: "duck",
+    }),
+  );
+  await store.buy("bob", game, extra);
+  assert.deepEqual(await walletData(), { balance: beforeGear + 1 });
+  console.log("Fishing gear purchases and independent slots passed");
+  const fishTop = async (field) =>
+    (
+      await getDocsFromServer(
+        query(
+          collection(guest, "leaderboards", fishing, "entries"),
+          orderBy(field, "desc"),
+          limit(10),
+        ),
+      )
+    ).docs.map((d) => d.data());
+  const trip = async (score, ...catches) => {
+    await saveScore(bob, "bob", fishing, score, 0, { catches, lost: 1 });
+    await syncBest(bob, "bob", fishing, "Bob D.");
+  };
+  await trip(0);
+  assert.equal((await fishTop("records.heaviest.weight")).length, 0);
+  await trip(
+    3000,
+    { id: "shark", weight: 2143.5 },
+    { id: "shark", weight: 1700 },
+  );
+  await trip(2300, { id: "dragon", weight: 345.6 });
+  await trip(1400, { id: "shark", weight: 2543.1 });
+  assert.equal(
+    (await fishTop("records.heaviest.weight"))[0].records.heaviest.weight,
+    2543.1,
+  );
+  assert.equal(
+    (await fishTop("records.rarest.rank"))[0].records.rarest.id,
+    "dragon",
+  );
+  assert.equal((await fishTop("best"))[0].best, 3000);
+  await denied(getDocFromServer(careerRef(alice, "bob", fishing)));
+  await denied(
+    setDoc(doc(bob, "leaderboards", fishing, "entries", "bob"), {
+      name: "Bob D.",
+      best: 3000,
+      records: {},
+    }),
+  );
+  for (let i = 0; i < 8; i++) await trip(0);
+  const dex = (await getDocFromServer(careerRef(bob, "bob", fishing))).data();
+  assert.equal(dex.dex.shark.count, 3);
+  assert.equal(dex.recent.length, 10);
+  assert.equal(dex.caught, 4);
+  // A lighter mutation of a more common species can beat a Mythical.
+  await trip(1200, { id: "shark", weight: 1200, mutation: "Coder" });
+  const coder = (await fishTop("records.rarest.rank"))[0].records;
+  assert.equal(coder.rarest.weight, 1200);
+  assert.equal(coder.heaviest.weight, 2543.1);
+  await trip(1300, { id: "shark", weight: 1500, mutation: "Coder" });
+  assert.equal(
+    (await fishTop("records.rarest.rank"))[0].records.rarest.weight,
+    1500,
+  );
+  await trip(5100, { id: "kraken", weight: 8100, mutation: "Golden" });
+  await trip(11000, { id: "leviathan", weight: 7900.3, mutation: "Rainbow" });
+  const rareFish = (await fishTop("records.rarest.rank"))[0].records;
+  assert.equal(rareFish.rarest.mutation, "Coder");
+  assert.equal(rareFish.heaviest.mutation, "Golden");
+  assert.equal(
+    (await getDocFromServer(careerRef(bob, "bob", fishing))).data().dex
+      .leviathan.variants.Rainbow,
+    1,
+  );
+  for (const [i, mutation] of [
+    "Frozen",
+    "Radioactive",
+    "Magma",
+    "Galaxy",
+    "Glitched",
+    "Coder",
+  ].entries()) {
+    await trip(10000, { id: "leviathan", weight: 8200 + i, mutation });
+  }
+  assert.equal(
+    (await fishTop("records.rarest.rank"))[0].records.rarest.mutation,
+    "Coder",
+  );
+  console.log("Fishing leaderboard and private Fishdex passed");
   console.log("Hoop Hustle scores, swish gold and gear passed");
   console.log("Infinite Stairs leaderboard and ball purchases passed");
   console.log("Wicket Rush gold and equipment passed");

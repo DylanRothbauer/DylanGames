@@ -70,10 +70,13 @@ flowchart TD
 | `users/{uid}/games/{gameId}` | Private `best`, `latest`, `plays` and `lastPlayed` for one game. |
 | `users/{uid}/wallet/gold` | Private coin balance. Each ground coin is worth one gold. |
 | `users/{uid}/settings/leaderboard` | Private opt-in preference shared across sessions and devices. |
-| `leaderboards/{gameId}/entries/{uid}` | Public best and abbreviated name. The document path contains the UID. |
+| `leaderboards/{gameId}/entries/{uid}` | Public best and abbreviated name. Fishing Frenzy also shares the species and weights of record catches. The document path contains the UID. |
+| `users/{uid}/statistics/fishing-frenzy` | Private Fishdex, first discovery timestamps, catch counts, species weight records, trip totals and the ten most recent scores. |
 | `users/{uid}/settings/friendCode` | Private persistent friend code. |
 | `friendCodes/{code}` | Signed-in users can look up an exact code to get a short name and UID. Directory listing is disabled. |
 | `friendships/{sortedUidPair}` | Participants can read or remove the connection. Only the recipient can accept a pending request. |
+
+Fishing Frenzy uses three descending top-ten queries on the same opt-in entry. The score tab orders by `best`, the weight tab by `records.heaviest.weight`, and the rarity tab by `records.rarest.rank`. Rarity compares the product of standard cast tier odds and mutation odds. Lower probabilities rank higher, with weight in tenths of a pound breaking ties. Keep the integer weights in `trip.js` and `firestore.rules` aligned. A trip with no catches can set a score without placing the player on either catch board. Only completed signed-in trips update the Fishdex. Run `node tests/fishing.mjs` for the trip and collection tests.
 
 **Public rankings.** The leaderboard shows the top ten published scores per game. The ten-entry limit applies per query. Treat every published entry as public. Opting out stops updates and leaves the previous entry visible.
 

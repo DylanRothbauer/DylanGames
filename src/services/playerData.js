@@ -1,6 +1,8 @@
 import { addFlight } from "../games/paper-flight/career.js";
+import { addTrip } from "../games/fishing-frenzy/career.js";
 import {
   increment,
+  deleteField,
   getDocFromServer,
   setDoc,
   doc,
@@ -41,6 +43,13 @@ export async function saveScore(db, uid, id, value, coins = 0, log) {
         const previous = (await transaction.get(ref)).data();
         plays = previous?.plays ?? 0;
         const best = Math.max(previous?.best ?? 0, value);
+        let fishing;
+        if (id === "fishing-frenzy") {
+          const ref = careerRef(db, uid, id);
+          const old = (await transaction.get(ref)).data();
+          fishing = addTrip(old, previous, value, log, serverTimestamp());
+          transaction.set(ref, fishing.career);
+        }
         if (id === "paper-flight" && log) {
           const career = careerRef(db, uid);
           const totals = (await transaction.get(career)).data();
@@ -91,7 +100,7 @@ export async function saveScore(db, uid, id, value, coins = 0, log) {
         if (coins > 0)
           transaction.set(
             walletRef(db, uid),
-            { balance: increment(coins) },
+            { balance: increment(coins), fishingItem: deleteField() },
             { merge: true },
           );
         const run = previous?.run;
@@ -109,6 +118,7 @@ export async function saveScore(db, uid, id, value, coins = 0, log) {
               }
             : {};
         transaction.set(ref, {
+          ...(fishing ? { records: fishing.records } : {}),
           ...details,
           ...(id === "hoop-hustle" ? { swishes: log?.swishes ?? 0 } : {}),
           best,
@@ -148,7 +158,17 @@ export function syncBest(db, uid, id, name) {
     if (!score) return;
     const entry = doc(db, "leaderboards", id, "entries", uid);
     const ranked = (await transaction.get(entry)).data();
-    if (!ranked || score.best > ranked.best)
-      transaction.set(entry, { name, best: score.best });
+    const records = score.records;
+    if (
+      !ranked ||
+      score.best > ranked.best ||
+      records?.heaviest?.weight > (ranked.records?.heaviest?.weight ?? 0) ||
+      records?.rarest?.rank > (ranked.records?.rarest?.rank ?? 0)
+    )
+      transaction.set(entry, {
+        name,
+        best: score.best,
+        ...(records ? { records } : {}),
+      });
   });
 }

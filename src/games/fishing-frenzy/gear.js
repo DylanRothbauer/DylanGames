@@ -1,0 +1,35 @@
+export const fishingSlots = {
+  rod: "Fishing rods",
+  boat: "Boats",
+  bobber: "Bobbers",
+};
+export const starters = { rod: "bamboo", boat: "rowboat", bobber: "red" };
+export const fishingGear = [
+  ["rod", "bamboo", "Bamboo", 0],
+  ["rod", "neon", "Neon", 350],
+  ["rod", "gold", "Golden", 750],
+  ["rod", "melt", "Lava", 900],
+  ["rod", "cosmic", "Galaxy", 1400],
+  ["rod", "crystal", "Ice Crystal", 650],
+  ["rod", "bolt", "Lightning", 1100],
+  ["boat", "rowboat", "Wooden Rowboat", 0],
+  ["boat", "pirate", "Pirate Ship", 850],
+  ["boat", "speed", "Speedboat", 500],
+  ["boat", "viking", "Viking Ship", 1000],
+  ["boat", "ufo", "UFO", 1500],
+  ["boat", "yacht", "Luxury Yacht", 1200],
+  ["boat", "dragon", "Dragon Boat", 1800],
+  ["bobber", "red", "Classic Red", 0],
+  ["bobber", "duck", "Rubber Duck", 250],
+  ["bobber", "watermelon", "Watermelon", 350],
+  ["bobber", "eye", "Eyeball", 450],
+  ["bobber", "planet", "Planet", 750],
+  ["bobber", "snow", "Snowman", 550],
+  ["bobber", "orb", "Glowing Orb", 950],
+].map(([slot, id, title, price]) => ({
+  slot,
+  id,
+  title,
+  price,
+  category: fishingSlots[slot],
+}));

@@ -194,7 +194,8 @@ if (configured) {
               if (user.value !== account) return;
               const previous = stats[id]?.best;
               stats[id] = data;
-              if (data && data.best !== previous) syncRanking(id);
+              if (data && (data.best !== previous || id === "fishing-frenzy"))
+                syncRanking(id);
             },
             () => {
               message.value =
@@ -295,13 +296,15 @@ export function recordScore(id, value, coins = 0, log) {
       .catch(() => {
         if (user.value?.uid === uid)
           message.value =
-            id === "hoop-hustle"
-              ? "Hoop Hustle could not sync. Your best is on this device. Gold and XP were not saved."
-              : id === "infinite-stairs"
-                ? "Infinite Stairs could not sync. Your best is on this device. Gold and XP were not saved."
-                : id === "wicket-rush"
-                  ? "Wicket Rush could not sync. Your best is saved on this device."
-                  : "Flight could not sync. Your best is on this device, but gold could not be credited.";
+            id === "fishing-frenzy"
+              ? "Fishing Frenzy could not sync. Your best is saved on this device."
+              : id === "hoop-hustle"
+                ? "Hoop Hustle could not sync. Your best is on this device. Gold and XP were not saved."
+                : id === "infinite-stairs"
+                  ? "Infinite Stairs could not sync. Your best is on this device. Gold and XP were not saved."
+                  : id === "wicket-rush"
+                    ? "Wicket Rush could not sync. Your best is saved on this device."
+                    : "Flight could not sync. Your best is on this device, but gold could not be credited.";
       });
   }
   return best;

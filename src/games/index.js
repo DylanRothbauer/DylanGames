@@ -1,3 +1,5 @@
+import Lagoon from "./fishing-frenzy/Lagoon.vue";
+import { fishingGear } from "./fishing-frenzy/gear.js";
 import { gear as hoopGear } from "./hoop-hustle/gear.js";
 import Court from "./hoop-hustle/Court.vue";
 import { balls, environments } from "./infinite-stairs/balls.js";
@@ -43,11 +45,21 @@ export const games = [
     id: "hoop-hustle",
     title: "Hoop Hustle",
     preview: Court,
-    description: "Sink shots and chain swishes before your third miss.",
+    description: "Chain swishes for bonus points. One miss ends the game.",
     items: hoopGear,
     playLabel: "game",
     formatScore: String,
     load: () => import("./hoop-hustle/HoopHustle.vue"),
+  },
+  {
+    id: "fishing-frenzy",
+    title: "Fishing Frenzy",
+    description: "Time your cast and reel in rare fish in 90 seconds.",
+    preview: Lagoon,
+    items: fishingGear,
+    playLabel: "trip",
+    formatScore: String,
+    load: () => import("./fishing-frenzy/FishingFrenzy.vue"),
   },
 ];
 export const rankedGames = games.filter((game) => !game.localOnly);

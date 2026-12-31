@@ -1,5 +1,10 @@
 ﻿<script setup>
 import CommunityBadge from "./CommunityBadge.vue";
+import { fishById, rankings } from "./games/fishing-frenzy/career.js";
+import { tiers, frequency, rarityChance } from "./games/fishing-frenzy/trip.js";
+function oddsLabel({ id, mutation }) {
+  return frequency(rarityChance(fishById[id].tier, mutation));
+}
 import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { rankedGames as games } from "./games/index.js";
@@ -16,10 +21,17 @@ const game = computed(
   () => games.find((g) => g.id === route.params.gameId) ?? games[0],
 );
 const entries = ref([]);
+const fishing = computed(() => game.value.id === "fishing-frenzy");
+const field = computed(() =>
+  fishing.value && Object.hasOwn(rankings, route.query.rank)
+    ? route.query.rank
+    : "best",
+);
+const catchKey = computed(() => field.value.split(".")[1]);
 const state = ref("loading");
 const retry = ref(0);
 watch(
-  [client, game, retry],
+  [client, game, retry, field],
   ([connection, selected], _, cleanup) => {
     entries.value = [];
     state.value = "loading";
@@ -33,6 +45,8 @@ watch(
           state.value = "ready";
         },
         () => (state.value = "error"),
+        10,
+        field.value,
       ),
     );
   },
@@ -62,6 +76,20 @@ import RankingChoice from "./RankingChoice.vue";
         </div>
         <RouterLink :to="'/games/' + game.id">Play &rarr;</RouterLink>
       </header>
+      <nav v-if="fishing" aria-label="Fishing rankings" class="modes">
+        <RouterLink
+          v-for="(label, key) in rankings"
+          :key="key"
+          :to="{ path: route.path, query: { rank: key } }"
+          :class="{ selected: field === key }"
+          :aria-current="field === key ? 'page' : undefined"
+          >{{ label }}</RouterLink
+        >
+      </nav>
+      <p v-if="catchKey === 'rarest'" class="hint">
+        Rarer combinations of tier and mutation win using standard cast odds.
+        Heavier fish break ties.
+      </p>
       <p v-if="!configured || (!client && !busy)" role="status">
         Rankings are unavailable right now.
       </p>
@@ -70,8 +98,8 @@ import RankingChoice from "./RankingChoice.vue";
         Couldn’t load scores. <button @click="retry++">Try again</button>
       </p>
       <p v-else-if="!entries.length">
-        No scores yet. Join the leaderboard and finish a game to take first
-        place.
+        No {{ catchKey ? "catches" : "scores" }} yet. Join the leaderboard and
+        finish a game to take first place.
       </p>
       <table v-else>
         <thead>
@@ -80,9 +108,13 @@ import RankingChoice from "./RankingChoice.vue";
             <th>Player</th>
             <th>
               {{
-                ["hoop-hustle", "wicket-rush"].includes(game.id)
-                  ? "Score"
-                  : "Distance"
+                catchKey
+                  ? "Catch"
+                  : ["hoop-hustle", "wicket-rush", "fishing-frenzy"].includes(
+                        game.id,
+                      )
+                    ? "Score"
+                    : "Distance"
               }}
             </th>
           </tr>
@@ -100,7 +132,24 @@ import RankingChoice from "./RankingChoice.vue";
               <CommunityBadge :uid="row.uid" :name="row.name" />
               <small v-if="user?.uid === row.uid">You</small>
             </td>
-            <td>{{ game.formatScore(row.best) }}</td>
+            <td v-if="catchKey" class="catch">
+              <small
+                v-if="
+                  row.records[catchKey].mutation &&
+                  row.records[catchKey].mutation !== 'Normal'
+                "
+                >{{ row.records[catchKey].mutation }}</small
+              >
+              {{ fishById[row.records[catchKey].id].name }}
+              <small>{{
+                tiers[fishById[row.records[catchKey].id].tier]
+              }}</small>
+              {{ row.records[catchKey].weight.toFixed(1) }} lb
+              <small v-if="catchKey === 'rarest'"
+                >&asymp; {{ oddsLabel(row.records.rarest) }}</small
+              >
+            </td>
+            <td v-else>{{ game.formatScore(row.best) }}</td>
           </tr>
         </tbody>
       </table>
@@ -113,6 +162,28 @@ import RankingChoice from "./RankingChoice.vue";
   </main>
 </template>
 <style scoped>
+.modes {
+  padding: 12px;
+  gap: 4px;
+  justify-content: center;
+}
+.modes a {
+  font-size: 14px;
+  padding: 8px 10px;
+}
+.hint {
+  padding: 0 12px 12px;
+  margin: 0;
+}
+tr > td.catch {
+  white-space: normal;
+  font-size: 14px;
+}
+.catch small {
+  display: block;
+  margin: 4px 0;
+  font-size: 10px;
+}
 .board {
   width: min(720px, 92%);
   margin: clamp(24px, 5vw, 56px) auto;

@@ -38,14 +38,15 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['accepted']);
     }
     function ranked(game) {
-      return game in ['paper-flight','wicket-rush','infinite-stairs','hoop-hustle'];
+      return game in ['paper-flight','wicket-rush','infinite-stairs','hoop-hustle','fishing-frenzy'];
     }
     match /leaderboards/{game}/entries/{uid} {
       allow list: if ranked(game) && request.query.limit <= 10;
       function validEntry() {
         let flight = getAfter(/databases/$(database)/documents/users/$(uid)/games/$(game)).data;
         let entry = request.resource.data;
-        return entry.keys().hasOnly(['best','name'])
+        return entry.keys().hasOnly(['best','name','records'])
+          && (game == 'fishing-frenzy' ? entry.records == flight.records : !('records' in entry))
           && entry.name is string && entry.name.size() > 0 && entry.name.size() <= 50
           && !entry.name.matches('.*@.*')
           && get(/databases/$(database)/documents/users/$(uid)/settings/leaderboard).data.enabled == true
@@ -54,7 +55,8 @@ service cloud.firestore {
       allow get: if request.auth != null && request.auth.uid == uid;
       allow create, update: if ranked(game)
         && request.auth != null && request.auth.uid == uid && validEntry()
-        && (resource == null || request.resource.data.best > resource.data.best);
+        && (resource == null || request.resource.data.best > resource.data.best
+          || (game == 'fishing-frenzy' && request.resource.data.records != resource.data.records));
     }
     match /users/{uid}/settings/leaderboard {
       allow get: if request.auth != null && request.auth.uid == uid;
@@ -75,6 +77,7 @@ service cloud.firestore {
         || exists(/databases/$(database)/documents/leaderboards/wicket-rush/entries/$(uid))
         || exists(/databases/$(database)/documents/leaderboards/infinite-stairs/entries/$(uid))
         || exists(/databases/$(database)/documents/leaderboards/hoop-hustle/entries/$(uid))
+        || exists(/databases/$(database)/documents/leaderboards/fishing-frenzy/entries/$(uid))
         || (request.auth != null && acceptedFriend(uid));
     }
     match /playerCards/{uid} {
@@ -184,6 +187,38 @@ service cloud.firestore {
       allow get: if owner();
       allow create, update: if owner() && validProfile(request.resource.data)
         && (ownershipChanged(uid,'profile') ? profilePurchase(uid) : request.resource.data.owned is list);
+    }
+    // A fishing debit must identify the exact new item in the same atomic write.
+    // Existing shops require a balance-only wallet and cannot share this debit.
+    function fishingPurchase(uid) {
+      let path = /databases/$(database)/documents/users/$(uid)/cosmetics/fishing-frenzy;
+      let d = getAfter(path).data;
+      let wallet = /databases/$(database)/documents/users/$(uid)/wallet/gold;
+      let after = getAfter(wallet).data;
+      let owned = exists(path) ? get(path).data.owned : [];
+      let prices = {'neon':350,'gold':750,'melt':900,'cosmic':1400,'crystal':650,'bolt':1100,
+          'pirate':850,'speed':500,'viking':1000,'ufo':1500,'yacht':1200,'dragon':1800,
+          'duck':250,'watermelon':350,'eye':450,'planet':750,'snow':550,'orb':950};
+      let added = after.fishingItem;
+      return added in prices && !(added in owned) && d.owned == owned.concat([added])
+        && added in [d.get('rod',null),d.get('boat',null),d.get('bobber',null)]
+        && after.keys().hasOnly(['balance','fishingItem']) && after.balance is int && after.balance >= 0
+        && after.balance == get(wallet).data.balance - prices[added];
+    }
+    match /users/{uid}/cosmetics/fishing-frenzy {
+      function owner() {
+        return request.auth != null && request.auth.uid == uid;
+      }
+      function validKit(d) {
+        return d.keys().hasOnly(['owned','rod','boat','bobber'])
+          && profileSlot(d,'rod','bamboo',['neon','gold','melt','cosmic','crystal','bolt'])
+          && profileSlot(d,'boat','rowboat',['pirate','speed','viking','ufo','yacht','dragon'])
+          && profileSlot(d,'bobber','red',['duck','watermelon','eye','planet','snow','orb']);
+      }
+      allow get: if owner();
+      allow create, update: if owner() && validKit(request.resource.data)
+        && (request.resource.data.owned == (resource == null ? [] : resource.data.owned)
+          || fishingPurchase(uid));
     }
     function hoopPurchase(uid) {
       let path = /databases/$(database)/documents/users/$(uid)/cosmetics/hoop-hustle;
@@ -300,7 +335,8 @@ service cloud.firestore {
       allow get: if owner();
       allow create: if owner() && earned(0);
       allow update: if owner() && (request.resource.data.balance < resource.data.balance
-        ? (ownershipChanged(uid,'hoop-hustle') ? hoopPurchase(uid)
+        ? ('fishingItem' in request.resource.data ? fishingPurchase(uid)
+          : ownershipChanged(uid,'hoop-hustle') ? hoopPurchase(uid)
           : ownershipChanged(uid,'infinite-stairs') ? stairsPurchase(uid)
           : ownershipChanged(uid,'wicket-rush') ? wicketPurchase(uid) : ownershipChanged(uid,'profile') ? profilePurchase(uid) : cosmeticPurchase(uid)) : earned(resource.data.balance));
     }
@@ -312,6 +348,49 @@ service cloud.firestore {
         && request.resource.data.displayName.size() > 0
         && request.resource.data.displayName.size() <= 100
         && request.resource.data.createdAt == request.time;
+    }
+    function fishIds() {
+      return ['bluegill','perch','bass','catfish','clown','tuna','puffer','sword','koi','shark','dragon','abyss','veil','kraken','nova','leviathan'];
+    }
+    function fishingRank(f,tier,legacy) {
+      let rarity = legacy ? [5000,2700,1400,600,250,44,5,1][tier] : [6951535,3088728,1217418,257611,51610,7333,1042,148][tier];
+      let mutation = {'Normal':8134,'Rainbow':1000,'Golden':500,'Frozen':200,'Radioactive':100,
+        'Magma':50,'Galaxy':10,'Glitched':5,'Coder':1,'Albino':100,'Shadow':10}[f.get('mutation','Normal')];
+      return ((legacy ? 100000000 : 60000000000)-rarity*mutation)*100000 + f.weight*10;
+    }
+    function validFish(f, rare) {
+      let ranges = {'bluegill':[0,0.3,3],'perch':[0,0.4,5],'bass':[1,2,46],'catfish':[1,5,105],
+        'clown':[2,0.1,0.6],'tuna':[2,80,990],'puffer':[3,1,12],'sword':[3,90,1180],
+        'koi':[4,5,78],'shark':[4,1100,4200],'dragon':[5,140,850],'abyss':[5,400,6500],
+        'veil':[6,45,610],'kraken':[6,1500,8400],'nova':[7,8,320],'leviathan':[7,2500,9800]};
+      let spec = ranges[f.id];
+      return f.weight is number && f.weight >= spec[1] && f.weight <= spec[2]
+        && f.get('mutation','Normal') in ['Normal','Rainbow','Golden','Frozen','Radioactive','Magma','Galaxy','Glitched','Coder','Albino','Shadow']
+        && (rare ? f.keys().hasOnly(['id','weight','rank','mutation']) && f.rank is int && f.rank == fishingRank(f,spec[0],f.rank<10000000000000)
+          : f.keys().hasOnly(['id','weight','mutation']));
+    }
+    match /users/{uid}/statistics/fishing-frenzy {
+      function owner() {
+        return request.auth != null && request.auth.uid == uid;
+      }
+      function validTrip() {
+        let d = request.resource.data;
+        let old = resource == null ? {} : resource.data;
+        let score = getAfter(/databases/$(database)/documents/users/$(uid)/games/fishing-frenzy).data;
+        let count = d.caught-old.get('caught',0);
+        let lost = d.lost-old.get('lost',0);
+        let history = old.get('recent',[]).concat([{'game':d.game,'score':score.latest}]);
+        return score.lastPlayed == request.time && d.game == score.plays && d.game == old.get('game',0)+1
+          && d.keys().hasOnly(['game','dex','points','caught','lost','most','recent'])
+          && d.points == old.get('points',0)+score.latest
+          && d.caught is int && d.lost is int && count >= 0 && lost >= 0 && count+lost <= 30
+          && score.latest >= count*50 && score.latest <= count*12800
+          && d.most == (count > old.get('most',0) ? count : old.get('most',0))
+          && d.dex is map && d.dex.keys().hasOnly(fishIds()) && d.dex.keys().hasAll(old.get('dex',{}).keys())
+          && d.recent == (history.size()>10 ? history[1:11] : history);
+      }
+      allow get: if owner();
+      allow create, update: if owner() && validTrip();
     }
     match /users/{uid}/statistics/{game} {
       function ownsHistory() {
@@ -387,6 +466,24 @@ service cloud.firestore {
       function owner() {
         return request.auth != null && request.auth.uid == uid && ranked(game);
       }
+      function preservesRare(old,record){
+        let prior = old.get('rarest',{});
+        let tiers={'bluegill':0,'perch':0,'bass':1,'catfish':1,'clown':2,'tuna':2,'puffer':3,'sword':3,'koi':4,'shark':4,'dragon':5,'abyss':5,'veil':6,'kraken':6,'nova':7,'leviathan':7};
+        return record.rank >= prior.get('rank',0) && (prior.size()==0 || record.rank<10000000000000 || prior.rank>=10000000000000 || record.rank>=fishingRank(prior,tiers[prior.id],false));
+      }
+      function validFishing(d) {
+        let r = d.records;
+        let old = resource == null ? {} : resource.data.records;
+        let trip = getAfter(/databases/$(database)/documents/users/$(uid)/statistics/fishing-frenzy).data;
+        return d.latest is int && trip.game == d.plays && r is map
+          && (trip.caught == 0 ? r.size() == 0 :
+            r.keys().hasOnly(['heaviest','rarest']) && validFish(r.heaviest,false) && validFish(r.rarest,true)
+            && r.heaviest.weight >= r.rarest.weight
+            && r.heaviest.weight == trip.dex[r.heaviest.id].max && r.rarest.weight <= trip.dex[r.rarest.id].max
+            && trip.dex[r.rarest.id].get('variants',{'Normal':1}).get(r.rarest.get('mutation','Normal'),0)>0
+            && r.heaviest.weight >= old.get('heaviest',{}).get('weight',0)
+            && preservesRare(old,r.rarest));
+      }
       function validRun(d) {
         let r = d.run;
         let old = resource == null ? {} : resource.data.get('run',{});
@@ -400,7 +497,8 @@ service cloud.firestore {
       }
       function valid() {
         let d = request.resource.data;
-        return d.keys().hasOnly(['best', 'latest', 'plays', 'lastPlayed','run','swishes'])
+        return d.keys().hasOnly(['best', 'latest', 'plays', 'lastPlayed','run','swishes','records'])
+          && (game == 'fishing-frenzy' ? validFishing(d) : !('records' in d))
           && (game == 'hoop-hustle'
             ? d.latest is int && d.latest % 2 == 0 && d.swishes is int && d.swishes >= 0 && 2 * d.swishes <= d.latest
             : !('swishes' in d))

@@ -1,9 +1,12 @@
 <script setup>
 import { computed, ref, onUnmounted } from "vue";
 import { client, stats } from "../services/scores.js";
+import Fishdex from "./fishing-frenzy/Fishdex.vue";
+import { species } from "./fishing-frenzy/trip.js";
 const props = defineProps({ uid: String, game: Object });
 const stairs = props.game.id === "infinite-stairs";
 const hoops = props.game.id === "hoop-hustle";
+const fishing = props.game.id === "fishing-frenzy";
 const score = computed(() => stats[props.game.id]);
 const totals = ref(null),
   failed = ref(false);
@@ -29,6 +32,20 @@ const format = (value) =>
 const rows = computed(() => {
   const d = totals.value ?? {};
   const s = score.value;
+  if (fishing)
+    return [
+      ["Fishing trips", s?.plays ?? 0],
+      ["Last score", s?.latest],
+      ["Total points", d.points ?? 0],
+      ["Average score", d.game ? (d.points / d.game).toFixed(1) : null],
+      ["Fish caught", d.caught ?? 0],
+      ["Fish escaped", d.lost ?? 0],
+      ["Most in one trip", d.most ?? 0],
+      [
+        "Species found",
+        Object.keys(d.dex ?? {}).length + " / " + species.length,
+      ],
+    ];
   if (stairs) {
     const run = s?.run;
     return [
@@ -76,7 +93,12 @@ const rows = computed(() => {
 });
 
 const tracked = computed(
-  () => (stairs ? score.value?.run?.count : totals.value?.tracked) ?? 0,
+  () =>
+    (fishing
+      ? totals.value?.game
+      : stairs
+        ? score.value?.run?.count
+        : totals.value?.tracked) ?? 0,
 );
 </script>
 <template>
@@ -135,7 +157,15 @@ const tracked = computed(
         <dd>{{ value ?? "\u2014" }}</dd>
       </div>
     </dl>
-    <p v-if="hoops">
+    <Fishdex
+      v-if="fishing && totals"
+      :dex="totals.dex ?? {}"
+      :records="score?.records ?? {}"
+    />
+    <p v-else-if="fishing">
+      Your Fishdex fills in as you complete fishing trips.
+    </p>
+    <p v-else-if="hoops">
       Each clean swish earns one gold. Rim and backboard shots break the streak.
     </p>
     <p v-else-if="stairs">
@@ -152,6 +182,9 @@ const tracked = computed(
   </section>
 </template>
 <style scoped>
+.fishing-frenzy .chart {
+  background: linear-gradient(135deg, #092345, #067889);
+}
 .panel {
   margin: 26px 0;
   padding: clamp(14px, 3vw, 26px);

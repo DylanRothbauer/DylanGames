@@ -1,3 +1,4 @@
+import { rankEntry, legacyRankLimit } from "../games/fishing-frenzy/career.js";
 import { badgeApi } from "./badges.js";
 import { shopApi } from "./shop.js";
 import { friendApi } from "./friends.js";
@@ -11,6 +12,8 @@ import {
 } from "firebase/auth";
 import {
   getFirestore,
+  getDocs,
+  startAfter,
   onSnapshot,
   query,
   collection,
@@ -48,12 +51,53 @@ export function connect(config, changed) {
     ensureProfile: (account) => ensureProfile(db, account),
     login: () => signInWithPopup(auth, new GoogleAuthProvider()),
     logout: () => signOut(auth),
-    watchTop(id, receive, fail, count = 10) {
+    watchTop(id, receive, fail, count = 10, field = "best") {
       const top = query(
         collection(db, "leaderboards", id, "entries"),
-        orderBy("best", "desc"),
+        orderBy(field, "desc"),
         limit(count),
       );
+      // Older public entries still carry their original rank until the next
+      // trip. Compare them on today's scale without writing to other accounts.
+      if (id === "fishing-frenzy" && field === "records.rarest.rank") {
+        let version = 0;
+        const stop = onSnapshot(
+          top,
+          async (snapshot) => {
+            const current = ++version;
+            const rows = new Map();
+            function collect(page) {
+              for (const doc of page.docs)
+                if (!rows.has(doc.id))
+                  rows.set(doc.id, { uid: doc.id, ...doc.data() });
+            }
+            collect(snapshot);
+            try {
+              let page = snapshot;
+              while (page.size === count) {
+                const last = page.docs.at(-1);
+                const cursor =
+                  last.get(field) >= legacyRankLimit ? legacyRankLimit : last;
+                page = await getDocs(query(top, startAfter(cursor)));
+                if (version !== current) return;
+                collect(page);
+              }
+              receive(
+                [...rows.values()]
+                  .sort((a, b) => rankEntry(b) - rankEntry(a))
+                  .slice(0, count),
+              );
+            } catch (error) {
+              if (version === current) fail(error);
+            }
+          },
+          fail,
+        );
+        return () => {
+          version++;
+          stop();
+        };
+      }
       return onSnapshot(
         top,
         (snapshot) =>

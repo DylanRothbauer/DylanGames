@@ -15,7 +15,6 @@ import { inventory, readBest, recordScore } from "../../services/scores.js";
 const id = "hoop-hustle";
 const score = ref(0),
   swishes = ref(0),
-  misses = ref(0),
   hits = ref(0),
   streak = ref(0);
 const best = computed(() => Math.max(score.value, readBest(id)));
@@ -102,26 +101,22 @@ function settle() {
   score.value += r.points;
   if (r.streak) swishes.value++;
   streak.value = r.streak;
-  feedback.value = r.points ? r.label + " +" + r.points : "Miss";
-  if (!r.points) misses.value++;
+  if (!r.points) {
+    phase.value = "over";
+    recordScore(id, score.value, swishes.value, { swishes: swishes.value });
+    return;
+  }
+  feedback.value = r.label + " +" + r.points;
   phase.value = "pause";
   delay = 0.72;
-  if (misses.value === 3)
-    recordScore(id, score.value, swishes.value, { swishes: swishes.value });
 }
 function step() {
   if (phase.value === "over") return;
   if (phase.value === "pause") {
     delay -= dt;
     if (delay > 0) return;
-    if (misses.value === 3) {
-      phase.value = "over";
-      return;
-    }
-    if (ball.value.made) {
-      hits.value++;
-      clock.value = 0;
-    }
+    hits.value++;
+    clock.value = 0;
     ball.value = ready();
     phase.value = "ready";
     return;
@@ -146,7 +141,6 @@ function restart() {
   pending = delay = 0;
   score.value =
     swishes.value =
-    misses.value =
     hits.value =
     streak.value =
     clock.value =
@@ -194,7 +188,7 @@ onUnmounted(() => cancelAnimationFrame(frame));
           :flying="phase !== 'ready'"
         />
         <div class="hud">
-          <span>Misses {{ misses }} / 3</span
+          <span>One life</span
           ><span>&#9733; {{ swishes }} gold</span
           ><span v-if="streak">Swish &times;{{ Math.min(5, streak) }}</span>
         </div>
@@ -221,7 +215,7 @@ onUnmounted(() => cancelAnimationFrame(frame));
                 : feedback || "Drag up and right to shoot"
         }}</span><b>{{ hits }} made</b>
         <button
-          v-if="misses < 3"
+          v-if="phase !== 'over'"
           title="Restart without saving this game or its gold"
           @click="restart"
         >Reset</button>
@@ -234,7 +228,7 @@ onUnmounted(() => cancelAnimationFrame(frame));
     </p>
     <p>
       Each basket earns 2 points. Chain clean swishes for up to 5&times; points.
-      Each swish earns 1 gold when the game ends after three misses.
+      Your first miss ends the game. Each swish earns 1 gold.
     </p>
     <small
       >Keyboard: focus the court, use &larr; &rarr; for angle and &uarr; &darr;

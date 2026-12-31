@@ -19,7 +19,8 @@ import {
     <span
       >Join the public leaderboard as <strong>{{ playerName(user) }}</strong>
       <small
-        >Share your saved personal bests and future improvements. This setting
+        >Share your saved personal bests and future improvements, including the
+        species and weights of your heaviest and rarest catches. This setting
         follows your account. Published scores stay visible.</small
       >
     </span>

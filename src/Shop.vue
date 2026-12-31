@@ -1,12 +1,14 @@
-﻿<script setup>
+<script setup>
 import Court from "./games/hoop-hustle/Court.vue";
+import Tackle from "./games/fishing-frenzy/Tackle.vue";
+import Rod from "./games/fishing-frenzy/Rod.vue";
+import { fishingSlots, starters } from "./games/fishing-frenzy/gear.js";
 import Steps from "./games/infinite-stairs/Steps.vue";
 import GameStats from "./games/GameStats.vue";
 import StairBall from "./games/infinite-stairs/StairBall.vue";
 import Pitch from "./games/wicket-rush/Pitch.vue";
 import Equipment from "./games/wicket-rush/Equipment.vue";
 
-const statsGame = ref("paper-flight");
 import FlightStats from "./games/paper-flight/FlightStats.vue";
 import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
@@ -56,6 +58,9 @@ function preview(canvas, item) {
   drawPlane(c, item.id);
 }
 const route = useRoute();
+const statsGame = ref(
+  rankedGames.find((g) => g.id === route.query.game)?.id ?? "paper-flight",
+);
 const sections = [...games.filter((g) => g.items?.length), profile];
 const game = computed(() =>
   props.editing
@@ -71,14 +76,23 @@ const isProfile = computed(() => game.value.id === "profile");
 const categories = computed(() =>
   isProfile.value
     ? slots
-    : game.value.id === "hoop-hustle"
-      ? { ball: "Balls", rim: "Rims", court: "Courts" }
-      : game.value.id === "infinite-stairs"
-        ? { ball: "Balls", environment: "Environments" }
-        : game.value.id === "wicket-rush"
-          ? { bat: "Bats", ball: "Balls", scenery: "Scenery" }
-          : { equipped: "Planes", trail: "Flight trails" },
+    : game.value.id === "fishing-frenzy"
+      ? fishingSlots
+      : game.value.id === "hoop-hustle"
+        ? { ball: "Balls", rim: "Rims", court: "Courts" }
+        : game.value.id === "infinite-stairs"
+          ? { ball: "Balls", environment: "Environments" }
+          : game.value.id === "wicket-rush"
+            ? { bat: "Bats", ball: "Balls", scenery: "Scenery" }
+            : { equipped: "Planes", trail: "Flight trails" },
 );
+function equipped(item) {
+  const slot = item.slot ?? "equipped";
+  return (
+    (collection.value?.[slot] ??
+      (game.value.id === "fishing-frenzy" ? starters[slot] : null)) === item.id
+  );
+}
 const available = (item) =>
   item.price === 0 || collection.value?.owned.includes(item.id);
 const items = computed(() =>
@@ -227,6 +241,26 @@ async function change(item, buy, slot = item?.slot ?? "equipped") {
         <section v-for="item in items" :key="item.id">
           <div class="preview" :class="[item.id, { identity: isProfile }]">
             <PlayerBadge v-if="isProfile" :preview="item" />
+            <svg
+              v-else-if="game.id === 'fishing-frenzy'"
+              class="gear"
+              viewBox="0 0 240 144"
+              role="img"
+              :aria-label="item.title"
+            >
+              <ellipse cx="120" cy="131" rx="61" ry="5" fill="#12335420" />
+              <Rod preview v-if="item.slot === 'rod'" :design="item.id" />
+              <Tackle
+                v-else
+                :kind="item.slot"
+                :design="item.id"
+                :transform="
+                  item.slot === 'boat'
+                    ? 'translate(120 76) scale(.96) translate(-142 -98)'
+                    : 'translate(120 71) scale(3.8)'
+                "
+              />
+            </svg>
             <canvas
               v-else-if="game.id === 'paper-flight'"
               :ref="(el) => preview(el, item)"
@@ -301,18 +335,31 @@ async function change(item, buy, slot = item?.slot ?? "equipped") {
               >
             </template>
             <p v-else-if="!collection || gold === null">
-              Loading your collection…
+              Loading your collection�
             </p>
             <template v-else-if="available(item)">
               <strong class="owned">{{
-                collection[item.slot ?? "equipped"] === item.id
-                  ? "Equipped"
-                  : item.price
-                    ? "Owned"
-                    : "Free"
+                equipped(item) ? "Equipped" : item.price ? "Owned" : "Free"
               }}</strong>
               <button
-                v-if="collection[item.slot ?? 'equipped'] === item.id"
+                v-if="equipped(item) && game.id === 'fishing-frenzy'"
+                :disabled="pending || !item.price"
+                @click="
+                  change(
+                    game.items.find((i) => i.id === starters[item.slot]),
+                    false,
+                  )
+                "
+              >
+                {{
+                  item.price
+                    ? "Use " +
+                      game.items.find((i) => i.id === starters[item.slot]).title
+                    : "Equipped"
+                }}
+              </button>
+              <button
+                v-else-if="equipped(item)"
                 :disabled="pending"
                 @click="change(null, false, item.slot)"
               >
@@ -336,11 +383,11 @@ async function change(item, buy, slot = item?.slot ?? "equipped") {
             </template>
             <template v-else-if="confirming === item.id && gold >= item.price">
               <p>
-                Spend {{ item.price }} gold and equip {{ item.title }}? You’ll
+                Spend {{ item.price }} gold and equip {{ item.title }}? You�ll
                 have {{ gold - item.price }} gold left.
               </p>
               <button :disabled="pending" @click="change(item, true)">
-                {{ pending ? "Buying…" : "Confirm purchase" }}
+                {{ pending ? "Buying�" : "Confirm purchase" }}
               </button>
               <button
                 class="cancel"

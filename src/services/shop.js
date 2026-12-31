@@ -29,7 +29,10 @@ export function shopApi(db) {
             doc(db, "playerCards", uid),
             playerCard({ ...current, avatar: item.id }),
           );
-        tx.update(wallet, { balance: balance - item.price });
+        tx.set(wallet, {
+          balance: balance - item.price,
+          ...(game === "fishing-frenzy" ? { fishingItem: item.id } : {}),
+        });
         tx.set(
           ref,
           { owned: [...owned, item.id], [item.slot ?? "equipped"]: item.id },
